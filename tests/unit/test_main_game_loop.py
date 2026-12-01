@@ -285,7 +285,10 @@ def test_the_default_budget_is_the_shared_one():
 # Literals, not imports: an import would pass for ANY value, including a
 # regression back to 0 (the blindness tests/unit/test_main_exit_codes.py names).
 _EXIT_OK = 0
+_EXIT_CRASHED = 1
+_EXIT_ARC_UPSTREAM = 2
 _EXIT_PLAY_ABORTED = 6
+_EXIT_INTERRUPTED = 130
 
 
 def test_a_failed_streaming_decision_ends_the_loop_with_the_abort_code(mock_client):
@@ -340,3 +343,58 @@ def test_an_exhausted_budget_ends_the_loop_with_exit_ok(mock_client):
     )
 
     assert (actions, exit_code) == (4, _EXIT_OK)  # the cap is checked before each tick, so 4 are sent
+
+
+# ---------- the loop's other early ends carry a code too (g-376-337) ---------- #
+
+
+@pytest.mark.parametrize(
+    ("answered", "actions_played"),
+    [
+        ([], 0),
+        ([_real_frame(state=GameState.NOT_FINISHED, guid="g-0")], 1),
+    ],
+    ids=["on-the-first-move", "mid-play"],
+)
+def test_a_move_the_arc_api_answers_with_no_frame_ends_the_loop_with_the_upstream_code(
+    mock_client, answered, actions_played,
+):
+    """"Failed to get frame, stopping": action_sender returned None, so the move got no frame back."""
+    sender = MagicMock(side_effect=[*answered, None])
+
+    actions, _, exit_code = run_game_loop(
+        mock_client, sender, FrameData(score=0), max_actions=5,
+    )
+
+    assert (actions, exit_code) == (actions_played, _EXIT_ARC_UPSTREAM)
+    assert mock_client.send_delete.call_count == (1 if answered else 0)  # only an ADDed unit is DELETEd
+
+
+def test_an_unexpected_exception_ends_the_loop_with_the_crash_code(mock_client):
+    """"Game loop failed with error": absorbed so the run can wind down, but still reported."""
+    sender = MagicMock(side_effect=[
+        _real_frame(state=GameState.NOT_FINISHED, guid="g-0"),
+        RuntimeError("the action sender broke"),
+    ])
+
+    actions, _, exit_code = run_game_loop(
+        mock_client, sender, FrameData(score=0), max_actions=5,
+    )
+
+    assert (actions, exit_code) == (1, _EXIT_CRASHED)
+    mock_client.send_delete.assert_called_once()  # the wind-down still ran
+
+
+def test_ctrl_c_ends_the_loop_with_the_interrupted_code(mock_client):
+    """"Game loop interrupted by user": a run stopped by hand reached neither a WIN nor its budget."""
+    sender = MagicMock(side_effect=[
+        _real_frame(state=GameState.NOT_FINISHED, guid="g-0"),
+        KeyboardInterrupt(),
+    ])
+
+    actions, _, exit_code = run_game_loop(
+        mock_client, sender, FrameData(score=0), max_actions=5,
+    )
+
+    assert (actions, exit_code) == (1, _EXIT_INTERRUPTED)
+    mock_client.send_delete.assert_called_once()
