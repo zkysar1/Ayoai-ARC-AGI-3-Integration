@@ -356,6 +356,8 @@ def _run_main_until_the_arc_api_is_unreachable(lane: str, *extra: str) -> str:
     127.0.0.1:9 refuses at once, so main() resolves its arguments, builds the startup units and stops at the ARC
     API without opening a scorecard or an AyoAI session.
     """
+    # main.py refuses --use-port-client without the optional [offline] extra, so skip where the other tests skip.
+    pytest.importorskip("arcengine")
     env = os.environ.copy()
     env.update(
         {
