@@ -110,10 +110,14 @@ HEADERS = {
 #
 # The loop's other three early ends have a code too (g-376-337), so a run that
 # stopped short is never reported as one that finished:
-#   - a failed frame fetch ("Failed to get frame, stopping": the ARC API answered
-#     a move with nothing) returns EXIT_ARC_UPSTREAM. It is the same side as the
-#     failures before the first tick and calls for the same remedy, so it shares
-#     the number; the log line tells the two apart.
+#   - a failed frame fetch ("Failed to get frame, stopping": a move got no frame
+#     back) returns EXIT_ARC_UPSTREAM. send_action returns None for an error reply
+#     from the ARC API, a reply it cannot parse, a failed request and an ACTION6
+#     the decision gave no x/y for, and the error line it logged just before says
+#     which. 2 is shared (g-376-337): with the ARC failures before the first tick
+#     (in _play: the game list request, the game check, the scorecard open and its
+#     reply) and with argparse, which exits 2 on a usage error. The log tells them
+#     apart.
 #   - an unexpected exception ("Game loop failed with error") returns
 #     EXIT_CRASHED. The loop still winds the run down in order (DELETE, scorecard
 #     close) and then reports the crash.
@@ -297,8 +301,8 @@ def run_game_loop(
         by the caller for final-stats logging. exit_code is EXIT_OK when the
         loop ended on a WIN or ran out of its action budget, and otherwise the
         code of the end: EXIT_PLAY_ABORTED (a failed send_add or a failed
-        streaming decision), EXIT_ARC_UPSTREAM (a move the ARC API answered
-        with no frame), EXIT_CRASHED (an unexpected exception) or
+        streaming decision), EXIT_ARC_UPSTREAM (a move that got no frame
+        back), EXIT_CRASHED (an unexpected exception) or
         EXIT_INTERRUPTED (Ctrl-C). The EXIT_* block at the top of this file
         says why each end has the number it has.
     """
@@ -442,8 +446,8 @@ def run_episodes(
     an aborted one as if the run had held. So the loop stops at the first
     abort, the episodes after it are not played, and the exit code is that
     abort's. The loop's other early ends stop the run the same way (g-376-337):
-    a move the ARC API answered with no frame (the API is most likely still
-    down), an unexpected exception (the bug will recur) and Ctrl-C (the person
+    a move that got no frame back (nothing says the cause is gone by the next
+    episode), an unexpected exception (the bug will recur) and Ctrl-C (the person
     meant the run, not one episode of it).
 
     Returns:

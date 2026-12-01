@@ -359,7 +359,7 @@ def test_an_exhausted_budget_ends_the_loop_with_exit_ok(mock_client):
 def test_a_move_the_arc_api_answers_with_no_frame_ends_the_loop_with_the_upstream_code(
     mock_client, answered, actions_played,
 ):
-    """"Failed to get frame, stopping": action_sender returned None, so the ARC side failed."""
+    """"Failed to get frame, stopping": action_sender returned None, so the move got no frame back."""
     sender = MagicMock(side_effect=[*answered, None])
 
     actions, _, exit_code = run_game_loop(

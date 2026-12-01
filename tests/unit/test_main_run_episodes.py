@@ -6,7 +6,7 @@ that client's server stopped answering, so the next episode would open its own
 ADD against the same server and most likely fail the same way. The run stops
 at the first abort, the remaining episodes are not played, and the run's exit
 code is that abort's. The loop's other early ends stop the run the same way
-(g-376-337): a move the ARC API answers with no frame, an unexpected exception
+(g-376-337): a move that gets no frame back, an unexpected exception
 and Ctrl-C. These tests pin that decision and its controls (a clean run plays
 every episode).
 
