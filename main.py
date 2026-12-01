@@ -106,20 +106,40 @@ HEADERS = {
 # its first tick (the DNS warm-up in _play) and 6 means it played and then lost
 # the server; a caller reading either number must be able to tell which without
 # opening the log. A run that aborts still closes its scorecard before _play
-# returns the code. Three ends of the loop are NOT wired and still return
-# EXIT_OK: Ctrl-C, a failed frame fetch ("Failed to get frame, stopping") and
-# an unexpected exception ("Game loop failed with error"). Do not read an exit
-# code of 0 as proof that the loop ran to a WIN or to its action budget.
+# returns the code.
 #
-# 1 is deliberately unused — Python already exits 1 on an uncaught traceback,
-# so leaving it reserved keeps "crashed" distinguishable from "diagnosed a
-# failure and aborted cleanly".
+# The loop's other three early ends have a code too (g-376-337), so a run that
+# stopped short is never reported as one that finished:
+#   - a failed frame fetch ("Failed to get frame, stopping": a move got no frame
+#     back) returns EXIT_ARC_UPSTREAM. send_action returns None for an error reply
+#     from the ARC API, a reply it cannot parse, a failed request and an ACTION6
+#     the decision gave no x/y for, and the error line it logged just before says
+#     which. 2 is shared (g-376-337): with the ARC failures before the first tick
+#     (in _play: the game list request, the game check, the scorecard open and its
+#     reply) and with argparse, which exits 2 on a usage error. The log tells them
+#     apart.
+#   - an unexpected exception ("Game loop failed with error") returns
+#     EXIT_CRASHED. The loop still winds the run down in order (DELETE, scorecard
+#     close) and then reports the crash.
+#   - Ctrl-C ("Game loop interrupted by user") returns EXIT_INTERRUPTED. 130 is
+#     128 plus SIGINT: what a shell reports for a command Ctrl-C stopped, and
+#     what Python itself exits with when Ctrl-C is not caught.
+# The loop returns EXIT_OK on two ends only, a WIN and an action budget used up,
+# so an exit code of 0 does mean the loop ran to one of them. run_episodes stops
+# at the first end that is not EXIT_OK; before g-376-337 a Ctrl-C ended one
+# episode of an --episodes N run and the next one began.
+#
+# 1 is EXIT_CRASHED and nothing else. It is the number Python exits with on an
+# uncaught traceback, so a caller reads one "crashed" whether or not the loop
+# caught the exception; every failure the client diagnosed takes 2 or more.
 EXIT_OK = 0
-EXIT_ARC_UPSTREAM = 2       # ARC-AGI-3 side: connect / game list / scorecard
+EXIT_CRASHED = 1             # an unexpected exception ended the play loop (traceback in the log)
+EXIT_ARC_UPSTREAM = 2        # ARC-AGI-3 side: connect / game list / scorecard / a move that got no frame
 EXIT_AYOAI_SESSION_OPEN = 3  # AyoAI Collect cold-start or readiness poll failed
 EXIT_AYOAI_STREAMING = 4     # AyoAI session opened but streaming setup failed
 EXIT_HELDOUT_REFUSED = 5     # sealed held-out exam game without --exam (house rule 4)
 EXIT_PLAY_ABORTED = 6        # play began, then the AyoAI streaming leg failed (send_add / decision)
+EXIT_INTERRUPTED = 130       # Ctrl-C stopped the play loop (128 + SIGINT)
 
 
 def choose_random_action(frame: FrameData) -> GameAction:
@@ -278,10 +298,13 @@ def run_game_loop(
 
     Returns:
         (action_counter, elapsed_seconds, exit_code). The first two are used
-        by the caller for final-stats logging. exit_code is EXIT_OK unless
-        the AyoAI streaming leg failed (a failed send_add or a failed
-        streaming decision), when it is EXIT_PLAY_ABORTED; the EXIT_* block
-        at the top of this file lists the ends that still return EXIT_OK.
+        by the caller for final-stats logging. exit_code is EXIT_OK when the
+        loop ended on a WIN or ran out of its action budget, and otherwise the
+        code of the end: EXIT_PLAY_ABORTED (a failed send_add or a failed
+        streaming decision), EXIT_ARC_UPSTREAM (a move that got no frame
+        back), EXIT_CRASHED (an unexpected exception) or
+        EXIT_INTERRUPTED (Ctrl-C). The EXIT_* block at the top of this file
+        says why each end has the number it has.
     """
     log = log or logger
     frames = [initial_frame]
@@ -370,12 +393,15 @@ def run_game_loop(
                     recorder.record(record)
             else:
                 log.error("Failed to get frame, stopping")
+                exit_code = EXIT_ARC_UPSTREAM
                 break
 
     except KeyboardInterrupt:
         log.info("Game loop interrupted by user")
+        exit_code = EXIT_INTERRUPTED
     except Exception as e:
         log.error(f"Game loop failed with error: {e}", exc_info=True)
+        exit_code = EXIT_CRASHED
     finally:
         # DELETE wire-in (g-315-22): fire ONLY if ADD was sent. Never
         # DELETE a unit we never registered. Non-fatal on failure — the
@@ -419,11 +445,14 @@ def run_episodes(
     Playing on would also leave the scorecard counting later episodes beside
     an aborted one as if the run had held. So the loop stops at the first
     abort, the episodes after it are not played, and the exit code is that
-    abort's.
+    abort's. The loop's other early ends stop the run the same way (g-376-337):
+    a move that got no frame back (nothing says the cause is gone by the next
+    episode), an unexpected exception (the bug will recur) and Ctrl-C (the person
+    meant the run, not one episode of it).
 
     Returns:
         (actions, elapsed_seconds, exit_code) summed over the episodes played;
-        exit_code is EXIT_OK, or the code of the first episode that aborted.
+        exit_code is EXIT_OK, or the code of the first episode that ended early.
         ``episodes`` is taken as given, so a caller passes at least 1.
     """
     log = log or logger

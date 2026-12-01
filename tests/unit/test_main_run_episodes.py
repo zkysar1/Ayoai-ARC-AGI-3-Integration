@@ -1,12 +1,14 @@
-"""run_episodes(): an aborted episode ends the run (g-376-254).
+"""run_episodes(): an aborted episode ends the run (g-376-254, g-376-337).
 
 `--episodes N` plays N consecutive episodes through ONE streaming client. An
 episode that aborts (a failed send_add or a failed streaming decision) means
 that client's server stopped answering, so the next episode would open its own
 ADD against the same server and most likely fail the same way. The run stops
 at the first abort, the remaining episodes are not played, and the run's exit
-code is that abort's. These tests pin that decision and its controls (a clean
-run plays every episode).
+code is that abort's. The loop's other early ends stop the run the same way
+(g-376-337): a move that gets no frame back, an unexpected exception
+and Ctrl-C. These tests pin that decision and its controls (a clean run plays
+every episode).
 
 Exit codes are literals, as in test_main_exit_codes.py, so a regression to 0
 cannot pass by being imported.
@@ -24,7 +26,10 @@ from main import run_episodes
 from structs import FrameData, GameAction, GameState
 
 _EXIT_OK = 0
+_EXIT_CRASHED = 1
+_EXIT_ARC_UPSTREAM = 2
 _EXIT_PLAY_ABORTED = 6
+_EXIT_INTERRUPTED = 130
 
 
 def _real_frame(state: GameState = GameState.NOT_FINISHED) -> FrameData:
@@ -120,3 +125,33 @@ def test_a_real_loop_abort_on_episode_one_leaves_the_next_episode_unplayed() -> 
     assert exit_code == _EXIT_PLAY_ABORTED
     assert client.send_add.call_count == 1  # a second episode would have tried ADD again
     assert actions == 1
+
+
+@pytest.mark.parametrize(
+    ("first_move", "expected_code"),
+    [
+        (None, _EXIT_ARC_UPSTREAM),  # the ARC API answers the move with no frame
+        (RuntimeError("the action sender broke"), _EXIT_CRASHED),
+        (KeyboardInterrupt(), _EXIT_INTERRUPTED),
+    ],
+    ids=["no-frame", "unexpected-exception", "ctrl-c"],
+)
+def test_every_other_early_end_leaves_the_next_episode_unplayed(
+    first_move: BaseException | None, expected_code: int,
+) -> None:
+    """g-376-337: these ends returned EXIT_OK, so the run played on to the next episode.
+
+    Ctrl-C ended ONE episode of an --episodes N run and the next one started.
+    """
+    client = MagicMock()
+    client.choose_action.return_value = _decision()
+    sender = MagicMock(side_effect=[first_move])
+
+    actions, _, exit_code = run_episodes(
+        client, sender, episodes=3, recorder=None, max_actions=10,
+        game_id="ls20-test", log=MagicMock(),
+    )
+
+    assert exit_code == expected_code
+    assert sender.call_count == 1  # episodes 2 and 3 were not played
+    assert actions == 0

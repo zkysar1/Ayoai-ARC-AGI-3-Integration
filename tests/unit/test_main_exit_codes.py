@@ -156,26 +156,34 @@ def test_main_is_annotated_to_return_an_exit_code() -> None:
 # ---------- g-376-254: the codes of the play loop's own aborts ---------- #
 
 
-def test_each_exit_code_is_its_own_number_and_one_stays_reserved() -> None:
+def test_each_exit_code_is_its_own_number_and_one_is_the_crash() -> None:
     """guard-4563: a code two failures share cannot be told apart by its reader.
 
     The table is duplicated here as literals (see the top of this file). The last
     assertion makes a NEW EXIT_* constant fail this test until it is added to the
     table, so a later abort path cannot quietly reuse a number.
+
+    1 is EXIT_CRASHED, on purpose the number Python itself exits with on an
+    uncaught traceback (g-376-337): a caller reads one "crashed" whether or not the
+    loop caught the exception, and a failure the client diagnosed never takes it.
+    130 is 128 plus SIGINT, the number a shell reports for a command stopped by Ctrl-C.
     """
     import main
 
     expected = {
         "EXIT_OK": 0,
+        "EXIT_CRASHED": 1,
         "EXIT_ARC_UPSTREAM": 2,
         "EXIT_AYOAI_SESSION_OPEN": 3,
         "EXIT_AYOAI_STREAMING": 4,
         "EXIT_HELDOUT_REFUSED": 5,
         "EXIT_PLAY_ABORTED": 6,
+        "EXIT_INTERRUPTED": 130,
     }
     assert {name: getattr(main, name) for name in expected} == expected
     assert len(set(expected.values())) == len(expected)
-    assert 1 not in expected.values()  # Python's own exit for an uncaught traceback
+    diagnosed = set(expected) - {"EXIT_OK", "EXIT_CRASHED"}
+    assert all(expected[name] >= 2 for name in diagnosed)  # 1 belongs to the crash alone
     assert {n for n in vars(main) if n.startswith("EXIT_")} == set(expected)
 
 
