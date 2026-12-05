@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -394,3 +395,31 @@ def test_main_escapes_back_to_the_operations_wire_on_the_dev_lane() -> None:
     assert "Startup units:" not in no_units and "Unit wire:" not in no_units
     units_only = _run_main_until_the_arc_api_is_unreachable("dev", "--no-unit-updates")
     assert "Startup units:" in units_only and "Unit wire:" not in units_only
+
+
+@pytest.mark.parametrize(
+    ("flags", "character"), [((), "arc_agent"), (("--cursor-character", "arc-player"), "arc-player")]
+)
+def test_main_sends_the_cursor_character_and_requires_it_at_the_session_open(
+    monkeypatch: pytest.MonkeyPatch, requests_mock: Any, flags: tuple[str, ...], character: str
+) -> None:
+    import main as main_mod
+
+    monkeypatch.setenv("AYOAI_LANE", "dev")
+    requests_mock.get(re.compile(r"/api/games$"), json=[{"game_id": "ls20-test"}])
+    requests_mock.post(re.compile(r"/api/scorecard/open$"), json={"card_id": "card-1"})
+    requests_mock.post(re.compile(r"/api/scorecard/close$"), json={})
+    monkeypatch.setattr(main_mod.RunServerStop, "arm", lambda self, server_key, env_key: None)
+    sent: dict[str, Any] = {}
+
+    def stop_at_the_session_open(*args: Any, **kwargs: Any) -> Any:
+        sent.update(kwargs)
+        raise AyoaiSessionError("stopped by the test")
+
+    monkeypatch.setattr(main_mod, "open_ayoai_session", stop_at_the_session_open)
+    monkeypatch.setattr(sys, "argv", ["main.py", "--game", "ls20-test", "--startup-units", *flags])
+
+    assert main_mod.main() == main_mod.EXIT_AYOAI_SESSION_OPEN
+    assert sent["required_characters"] == (character,)
+    units = [u for batch in sent["startup_batches"] for u in batch]
+    assert [u["ayoKey"] for u in units if u["unitKey"] == su.CURSOR_UNIT_KEY] == [character]

@@ -143,6 +143,23 @@ def test_the_board_is_the_root_the_cursor_its_three_parts_and_4096_cells() -> No
     assert units[-1]["unitKey"] == "arc-g0f2fcf-r63-c63" and units[-1]["unitPath"] == [1, 4097]
 
 
+def test_the_cursor_names_arc_agent_unless_another_character_is_given() -> None:
+    default = su.build_startup_units(su.blank_board(), "g0f2fcf")
+    named = su.build_startup_units(su.blank_board(), "g0f2fcf", cursor_ayo_key="arc-player")
+    assert default[1]["unitKey"] == su.CURSOR_UNIT_KEY
+    assert default[1]["ayoKey"] == su.CURSOR_AYO_KEY == "arc_agent"
+    # Only the cursor unit's character differs, and the board stays within the spec's rules.
+    assert named[1] == {**default[1], "ayoKey": "arc-player"}
+    assert named[:1] + named[2:] == default[:1] + default[2:]
+    assert unit_violations(named) == []
+
+
+@pytest.mark.parametrize("bad", ["", "arc player", "arc.player", "arc_agent\n"])
+def test_a_cursor_character_that_cannot_be_an_ayokey_is_refused(bad: str) -> None:
+    with pytest.raises(ValueError, match="cursor ayoKey"):
+        su.build_startup_units(su.blank_board(), "g0f2fcf", cursor_ayo_key=bad)
+
+
 def test_a_cells_key_names_its_position_and_never_its_value() -> None:
     low, high = su.blank_board(), su.blank_board()
     high[7][9] = 12

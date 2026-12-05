@@ -58,6 +58,7 @@ CURSOR_HEAD_KEY = "arc_cursor_head"
 
 # A scope becomes part of every cell's ayoKey, and the spec limits an ayoKey to [a-zA-Z0-9_-].
 _SCOPE = re.compile(r"^[a-zA-Z0-9]{1,16}$")
+_AYO_KEY = re.compile(r"[a-zA-Z0-9_-]+")
 
 _IDENTITY_ROTATION = ", 1, 0, 0, 0, 1, 0, 0, 0, 1"
 
@@ -139,20 +140,28 @@ def _part(unit_key: str, name: str, cursor_index: int, part_index: int, props: d
 
 
 def build_startup_units(
-    grid: Sequence[Sequence[int]], scope: str, cursor: tuple[int, int] = (0, 0)
+    grid: Sequence[Sequence[int]],
+    scope: str,
+    cursor: tuple[int, int] = (0, 0),
+    cursor_ayo_key: str = CURSOR_AYO_KEY,
 ) -> list[StartupUnit]:
     """The spec's ``startupUnits`` for ``grid``: root, cursor, its three parts, then one unit per cell.
 
     Pre-order and flat (no ``descendants``), so every parent precedes its children. ``cursor`` is the
     (row, col) cell the cursor stands in; the env server's first ingest puts it at (0, 0).
+    ``cursor_ayo_key`` is the character the cursor unit names: the account's definition of that key
+    drives the cursor (g-391-03).
 
-    Raises ValueError for a ``scope`` that cannot be part of an ayoKey, and for a grid that is not a
-    non-empty rectangle of ints. The Java builder skips a cell it cannot read, which shifts every later
-    unitPath; this one refuses, so a world cannot quietly differ from the server's.
+    Raises ValueError for a ``scope`` or a ``cursor_ayo_key`` that cannot be part of an ayoKey (g-391-03),
+    and for a grid that is not a non-empty rectangle of ints. The Java builder skips a cell it cannot
+    read, which shifts every later unitPath; this one refuses, so a world cannot quietly differ from
+    the server's.
     """
     if not _SCOPE.match(scope):
         # The value is not echoed: a caller that passed a raw game id by mistake must not put it in a log.
         raise ValueError(f"ARC key scope must match {_SCOPE.pattern}")
+    if not _AYO_KEY.fullmatch(cursor_ayo_key):
+        raise ValueError(f"ARC cursor ayoKey must match {_AYO_KEY.pattern}")
     rows = _rows(grid)
     max_value = max(0, max(max(row) for row in rows))
     cursor_row, cursor_col = cursor
@@ -169,7 +178,7 @@ def build_startup_units(
         },
         {
             "unitKey": CURSOR_UNIT_KEY,
-            "ayoKey": CURSOR_AYO_KEY,
+            "ayoKey": cursor_ayo_key,
             "ayoType": "character",
             "unitName": "ArcCursor",
             "unitType": "Model",

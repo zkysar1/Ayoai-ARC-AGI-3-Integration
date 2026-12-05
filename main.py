@@ -819,7 +819,8 @@ def _play(server_stop: RunServerStop) -> int:
             "With the vessel decider, also open the session with worldFlags "
             "ARC_INGEST_WORLD (g-376-52): after writing each decision reply, the "
             "env server ingests the decided frame into the session world, drives "
-            "the cursor as the account's arc_agent character and runs a "
+            "the cursor as the account's character the cursor unit names "
+            "(--cursor-character, arc_agent by default) and runs a "
             "perception step on the frame (env server #626). The replies do not "
             "change. On by default on the DEV lane (AYOAI_LANE=dev), off on prod; "
             "--ingest-world or --no-ingest-world decides on either lane."
@@ -858,6 +859,18 @@ def _play(server_stop: RunServerStop) -> int:
             "this wire too (g-376-204): the server ends the card's sessions on it. On by default "
             "wherever --startup-units is on by default; --no-unit-updates keeps the startup units "
             "and reports the frames on the operations wire."
+        ),
+    )
+    parser.add_argument(
+        "--cursor-character",
+        default=None,
+        metavar="AYOKEY",
+        help=(
+            "The ayoKey the startup units' cursor names (default arc_agent): the account's character of "
+            "that key drives the cursor, with its intelligenceModule, and its Mind when that is mind. The "
+            "session reads the definition through the Characters API before the cold start and stops when "
+            "it is absent. Needs --startup-units, and an env server that reads the cursor unit's ayoKey "
+            "(g-391-03); an older one activates arc_agent, which no unit names, so nothing drives the cursor."
         ),
     )
     parser.add_argument(
@@ -1260,6 +1273,8 @@ def _play(server_stop: RunServerStop) -> int:
     )
     if args.unit_updates and not args.startup_units:
         parser.error("--unit-updates needs --startup-units (the cells and the cursor it updates are created there)")
+    if args.cursor_character is not None and not args.startup_units:
+        parser.error("--cursor-character needs --startup-units (the cursor unit that names it is sent there)")
     if args.execute_tree and (args.use_solver_v0 or args.use_solver_v2 or args.random):
         parser.error("--execute-tree wraps the plain AyoAI decider (not --use-solver-v0, --use-solver-v2 or --random)")
     if args.startup_units:
@@ -1273,14 +1288,20 @@ def _play(server_stop: RunServerStop) -> int:
         startup_scope = scope_of(args.game)
         if startup_scope is None:
             parser.error("--startup-units needs a game id")
-        startup_batches = split_batches(build_startup_units(blank_board(), startup_scope))
+        cursor_character = CURSOR_AYO_KEY if args.cursor_character is None else args.cursor_character
+        try:
+            startup_units = build_startup_units(blank_board(), startup_scope, cursor_ayo_key=cursor_character)
+        except ValueError as exc:
+            parser.error(str(exc))
+        startup_batches = split_batches(startup_units)
         startup_env_config = {"gravity": ENV_GRAVITY}
         # g-376-203: the cursor unit names this character; the session reads it through the Characters API
         # before the cold start and stops if it is absent (it would get no behavior streams, silently).
-        startup_required_characters = (CURSOR_AYO_KEY,)
+        startup_required_characters = (cursor_character,)
         logger.info(
             f"Startup units: {sum(len(b) for b in startup_batches)} unit(s) in {len(startup_batches)} "
-            f"batch(es) of a blank board, key scope {startup_scope}, envConfig {startup_env_config}"
+            f"batch(es) of a blank board, key scope {startup_scope}, cursor character {cursor_character}, "
+            f"envConfig {startup_env_config}"
         )
         if args.unit_updates:
             if not args.use_port_client:
