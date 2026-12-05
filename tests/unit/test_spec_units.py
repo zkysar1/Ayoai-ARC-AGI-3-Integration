@@ -154,10 +154,18 @@ def test_the_cursor_names_arc_agent_unless_another_character_is_given() -> None:
     assert unit_violations(named) == []
 
 
-@pytest.mark.parametrize("bad", ["", "arc player", "arc.player", "arc_agent\n"])
-def test_a_cursor_character_that_cannot_be_an_ayokey_is_refused(bad: str) -> None:
+# One key, two sides: the client sends it as the cursor unit's ayoKey, and the env server gives a Mind
+# only to a key that starts with a letter or digit and is at most 64 characters (g-391-03).
+@pytest.mark.parametrize("bad", ["", "arc player", "arc.player", "arc_agent\n", "_arc", "-arc", "a" * 65])
+def test_a_cursor_character_that_cannot_have_a_mind_is_refused(bad: str) -> None:
     with pytest.raises(ValueError, match="cursor ayoKey"):
         su.build_startup_units(su.blank_board(), "g0f2fcf", cursor_ayo_key=bad)
+
+
+@pytest.mark.parametrize("good", ["a" * 64, "9-arc_agent"])
+def test_a_cursor_character_at_the_edge_of_the_key_rule_is_sent(good: str) -> None:
+    units = su.build_startup_units(su.blank_board(), "g0f2fcf", cursor_ayo_key=good)
+    assert units[1]["ayoKey"] == good
 
 
 def test_a_cells_key_names_its_position_and_never_its_value() -> None:

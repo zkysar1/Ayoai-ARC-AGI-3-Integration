@@ -58,7 +58,10 @@ CURSOR_HEAD_KEY = "arc_cursor_head"
 
 # A scope becomes part of every cell's ayoKey, and the spec limits an ayoKey to [a-zA-Z0-9_-].
 _SCOPE = re.compile(r"^[a-zA-Z0-9]{1,16}$")
-_AYO_KEY = re.compile(r"[a-zA-Z0-9_-]+")
+# The cursor unit's ayoKey names a character, and the env server gives a Mind only to a key of this
+# narrower shape: a letter or digit first, 64 characters at most (g-391-03). Another key would drive
+# the cursor without its Mind, so it is refused here.
+_CHARACTER_KEY = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
 
 _IDENTITY_ROTATION = ", 1, 0, 0, 0, 1, 0, 0, 0, 1"
 
@@ -152,16 +155,16 @@ def build_startup_units(
     ``cursor_ayo_key`` is the character the cursor unit names: the account's definition of that key
     drives the cursor (g-391-03).
 
-    Raises ValueError for a ``scope`` or a ``cursor_ayo_key`` that cannot be part of an ayoKey (g-391-03),
-    and for a grid that is not a non-empty rectangle of ints. The Java builder skips a cell it cannot
-    read, which shifts every later unitPath; this one refuses, so a world cannot quietly differ from
-    the server's.
+    Raises ValueError for a ``scope`` that cannot be part of an ayoKey, for a ``cursor_ayo_key`` that
+    cannot name a character with a Mind (g-391-03), and for a grid that is not a non-empty rectangle of
+    ints. The Java builder skips a cell it cannot read, which shifts every later unitPath; this one
+    refuses, so a world cannot quietly differ from the server's.
     """
     if not _SCOPE.match(scope):
         # The value is not echoed: a caller that passed a raw game id by mistake must not put it in a log.
         raise ValueError(f"ARC key scope must match {_SCOPE.pattern}")
-    if not _AYO_KEY.fullmatch(cursor_ayo_key):
-        raise ValueError(f"ARC cursor ayoKey must match {_AYO_KEY.pattern}")
+    if not _CHARACTER_KEY.fullmatch(cursor_ayo_key):
+        raise ValueError(f"ARC cursor ayoKey must match {_CHARACTER_KEY.pattern}")
     rows = _rows(grid)
     max_value = max(0, max(max(row) for row in rows))
     cursor_row, cursor_col = cursor
