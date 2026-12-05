@@ -13,7 +13,8 @@ the spec's form: the ArcGrid folder, the cursor character (ayoKey ``arc_agent``)
 HumanoidRootPart and Head, and one ``unit`` per cell. A cell's ayoKey equals its unitKey,
 ``arc-<scope>-r<rr>-c<cc>``: the key names the POSITION and never the value, because an ayoKey cannot
 change while streaming (guard-7700). ``scope`` is ``scope_of(game id)``, the env server's own scope, so
-a world built here and a world the server builds from a frame share every key.
+a world built here and a world the server builds from a frame share every key. A run may give the cursor
+another ayoKey (resolve_cursor_key, g-391-03).
 
 tests/fixtures/arc_startup_units_golden.json.gz holds what the Java builder returns for a recorded
 frame, and tests/unit/test_spec_units.py asserts this module equals it, field for field. The two
@@ -28,7 +29,7 @@ from __future__ import annotations
 import hashlib
 import re
 import struct
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, TypeVar
 
 T = TypeVar("T")
@@ -52,12 +53,18 @@ ENV_GRAVITY = 196.2
 ROOT_UNIT_KEY = "arc_root"
 CURSOR_UNIT_KEY = "arc_cursor"
 CURSOR_AYO_KEY = "arc_agent"
+# g-391-03: a run may name another character for the cursor: main.py --cursor-key, else this variable.
+CURSOR_AYO_KEY_ENV = "AYOAI_CURSOR_KEY"
 CURSOR_HUMANOID_KEY = "arc_cursor_humanoid"
 CURSOR_HRP_KEY = "arc_cursor_hrp"
 CURSOR_HEAD_KEY = "arc_cursor_head"
 
 # A scope becomes part of every cell's ayoKey, and the spec limits an ayoKey to [a-zA-Z0-9_-].
 _SCOPE = re.compile(r"^[a-zA-Z0-9]{1,16}$")
+
+# The cursor's ayoKey: the spec's [a-zA-Z0-9_-]. The env server's sidecar registry takes it as a file
+# name, so a letter or digit first and 128 characters at most (SidecarRegistry.CHAR_KEY).
+_CURSOR_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 
 _IDENTITY_ROTATION = ", 1, 0, 0, 0, 1, 0, 0, 0, 1"
 
@@ -138,13 +145,46 @@ def _part(unit_key: str, name: str, cursor_index: int, part_index: int, props: d
     }
 
 
+def _check_cursor_key(key: str) -> None:
+    if not _CURSOR_KEY.fullmatch(key):
+        # Not echoed: a Mind token (<account>+<ayoKey>) passed by mistake must not put an account in a log.
+        raise ValueError(
+            f"the cursor's ayoKey (--cursor-key, else {CURSOR_AYO_KEY_ENV}) must match {_CURSOR_KEY.pattern}: "
+            "a character's ayoKey alone, not a Mind token"
+        )
+
+
+def resolve_cursor_key(flag: str | None, environ: Mapping[str, str]) -> str:
+    """The cursor's ayoKey for a run: the flag, else the variable, else ``arc_agent`` (g-391-03).
+
+    ``flag`` is main.py --cursor-key (None when not passed); the variable is CURSOR_AYO_KEY_ENV in
+    ``environ``. The env server drives the cursor as the character the cursor unit names, and that
+    character's definition picks its intelligence. Raises ValueError for a key the cursor cannot carry,
+    an empty variable included: a variable that is set names a character, so it is never read as
+    ``arc_agent``.
+    """
+    if flag is not None:
+        key = flag
+    elif CURSOR_AYO_KEY_ENV in environ:
+        key = environ[CURSOR_AYO_KEY_ENV]
+    else:
+        return CURSOR_AYO_KEY
+    _check_cursor_key(key)
+    return key
+
+
 def build_startup_units(
-    grid: Sequence[Sequence[int]], scope: str, cursor: tuple[int, int] = (0, 0)
+    grid: Sequence[Sequence[int]],
+    scope: str,
+    cursor: tuple[int, int] = (0, 0),
+    cursor_key: str = CURSOR_AYO_KEY,
 ) -> list[StartupUnit]:
     """The spec's ``startupUnits`` for ``grid``: root, cursor, its three parts, then one unit per cell.
 
     Pre-order and flat (no ``descendants``), so every parent precedes its children. ``cursor`` is the
-    (row, col) cell the cursor stands in; the env server's first ingest puts it at (0, 0).
+    (row, col) cell the cursor stands in; the env server's first ingest puts it at (0, 0). ``cursor_key``
+    is the cursor's ayoKey, the character the env server drives the cursor as; a key that cannot be an
+    ayoKey raises ValueError (g-391-03, resolve_cursor_key).
 
     Raises ValueError for a ``scope`` that cannot be part of an ayoKey, and for a grid that is not a
     non-empty rectangle of ints. The Java builder skips a cell it cannot read, which shifts every later
@@ -153,6 +193,7 @@ def build_startup_units(
     if not _SCOPE.match(scope):
         # The value is not echoed: a caller that passed a raw game id by mistake must not put it in a log.
         raise ValueError(f"ARC key scope must match {_SCOPE.pattern}")
+    _check_cursor_key(cursor_key)
     rows = _rows(grid)
     max_value = max(0, max(max(row) for row in rows))
     cursor_row, cursor_col = cursor
@@ -169,7 +210,7 @@ def build_startup_units(
         },
         {
             "unitKey": CURSOR_UNIT_KEY,
-            "ayoKey": CURSOR_AYO_KEY,
+            "ayoKey": cursor_key,
             "ayoType": "character",
             "unitName": "ArcCursor",
             "unitType": "Model",

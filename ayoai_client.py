@@ -750,6 +750,7 @@ def open_ayoai_session(
             ``arc_agent``). Each is read through the Characters API BEFORE the cold start, and the
             session stops (AyoaiSessionError) if one is absent: see verify_characters. None (default)
             checks nothing.
+            The cursor's key is ``arc_agent`` unless main.py --cursor-key names another (g-391-03).
 
     Returns:
         AyoaiSessionInfo with hostname, URLs, attempts, elapsed, status_log.

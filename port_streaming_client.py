@@ -82,7 +82,8 @@ DECIDER_VESSEL = "vessel"  # the session's vessel picks every move after the ope
 # session-open worldFlags.
 VESSEL_WORLD_FLAGS = ("ARC_FRONTIER_CORE_ENABLED",)
 # The env flag that also has the env server ingest each decided frame into the
-# session world, drive the cursor as the account's arc_agent character and run a
+# session world, drive the cursor as the account's character the cursor unit names
+# (arc_agent unless main.py --cursor-key, g-391-03) and run a
 # perception step on the frame (Ayoai-Environment-Server #626, dev c3b2050). All of
 # that happens after the decision reply is written, so the reply does not change.
 # On by default on the DEV lane (g-376-52): with the cursor alive, a DEV run's
