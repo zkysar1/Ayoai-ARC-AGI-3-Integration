@@ -582,6 +582,9 @@ def _main_py(args: list[str], cwd: Path, extra_env: dict[str, str]) -> subproces
          "--unit-updates needs --startup-units"),
         (["--use-solver-v2", "--startup-units", "--unit-updates"], {"AYOAI_LANE": "dev"},
          "--unit-updates needs the port client"),
+        # g-391-03: the cursor unit that names the character is sent only with the startup units.
+        (["--cursor-character", "arc-player"], {"AYOAI_LANE": "dev"}, "--cursor-character needs --startup-units"),
+        (["--startup-units", "--cursor-character", "arc player"], {"AYOAI_LANE": "dev"}, "cursor ayoKey must match"),
     ],
 )
 def test_main_refuses_port_client_combinations_that_would_do_nothing(
