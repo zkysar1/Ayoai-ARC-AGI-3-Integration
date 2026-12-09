@@ -7,15 +7,16 @@ import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "eval"))
 
 # arcengine comes from the optional [offline] extra (pyproject.toml); skip the module on a box without it.
+# numpy reaches the repo only through that extra (arcengine requires it), so it is imported after the skip.
 pytest.importorskip("arcengine")
 
 import click_branch_replay as cbr  # noqa: E402
+import numpy as np  # noqa: E402
 import vessel_decider as vd  # noqa: E402
 
 
