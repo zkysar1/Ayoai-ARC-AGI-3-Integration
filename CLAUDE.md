@@ -34,7 +34,7 @@ these commands run only when you run them.
 ## Setup
 
 - Python 3.12 (`.python-version`), [uv](https://docs.astral.sh/uv/getting-started/installation/); `uv sync` installs dependencies.
-- ARC-AGI-3 API key: set `ARC_API_KEY` in `.env` or the environment. Run with `uv run main.py --game <game_id>`; passing an invalid game lists the available ids.
+- ARC-AGI-3 API key: set `ARC_API_KEY` in `.env` or the environment. Run with `uv run main.py --game <game_id>`; pass only an id you were given, because an invalid `--game` makes the harness print EVERY game id, held-out ones included.
 - `choose_random_action()` in `main.py` is the placeholder to replace with ayoai.com decision-making.
 
 ## Constraints
