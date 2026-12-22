@@ -7,6 +7,7 @@ too (g-376-204): the server ends the card's sessions on it, and no request of a 
 
 from __future__ import annotations
 
+import copy
 import json
 from typing import Any
 
@@ -199,6 +200,29 @@ def test_a_failed_request_adopts_nothing_and_the_frame_is_sent_again_in_full() -
     failed, again = session.bodies
     assert failed["envUnitUpdates"] == again["envUnitUpdates"]
     assert again["envUnitUpdates"][-1]["operationType"] == "ADD"
+
+
+class _BusyOnceSession(_Session):
+    """Refuses the first request as the server does while it is still taking in the previous step (g-376-445)."""
+
+    def post(self, url: str, json: dict[str, Any], **_: Any) -> _Resp:
+        self.bodies.append(copy.deepcopy(json))
+        if len(self.bodies) == 1:
+            return _Resp(400, {"status": "fail", "error": "Server busy processing previous step"})
+        return _Resp(200, self._body)
+
+
+def test_a_busy_answer_to_an_ask_sends_the_same_request_again_and_the_next_report_is_a_diff() -> None:
+    session = _BusyOnceSession(body=ask_answer(served_tree("ACTION1", "arc__1")))
+    sleeps: list[float] = []
+    client = _client(session, sleeps, unit_wire_scope=SCOPE)
+    decision = client.choose_action(_frame({(1, 1): 6}))
+    assert decision.action == GameAction.ACTION1
+    assert sleeps == [2.0]
+    refused, accepted = session.bodies
+    assert accepted == refused  # the request is sent again as it was, not as a new diff
+    client.send_update(_frame({(1, 1): 6, (4, 5): 6}))  # the frame was adopted, so this report holds only the change
+    assert [op["unitKey"] for op in session.bodies[-1]["envUnitUpdates"]] == [cell_key(SCOPE, 4, 5), GAME_STATE_UNIT_KEY]
 
 
 def test_a_frame_the_wire_cannot_carry_is_refused_before_any_request() -> None:

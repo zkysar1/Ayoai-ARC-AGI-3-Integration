@@ -310,7 +310,7 @@ detection; it never authors a new one.
 |---|---|---|
 | `GetStreamingUrlAndStatus` not READY | `data.isStreamingReady = false`, `streamingStatus` reason | Retry with exponential backoff (mirrors Roblox `serverReadinessTracker`); on persistent failure → CREATE_BLOCKER (capability-routed). |
 | Streaming `POST` 5xx | Retry: transient patterns `{DnsResolve, ConnectFail, ConnectionClosed, Timedout, SslConnectFail, NetFail, InternalError}` 4× with 2s × 2^n backoff (parity with `SendUpdate.server.lua:35`). | After 4 transient retries → release goal + file Investigate. |
-| Streaming `POST` 4xx | No retry; the request shape is wrong. | Surface to ARC log + abort the play (do NOT fall back to random — that would silently leave the framework). |
+| Streaming `POST` 4xx | No retry; the request shape is wrong. Two answers are not about the shape and are retried with the same backoff: 429 (rate limit) and 400 `Server busy processing previous step` (g-376-445). | Surface to ARC log + abort the play (do NOT fall back to random — that would silently leave the framework). |
 | Decision payload missing `data.decision` | The AyoAI side promised pending_decision but didn't return one. | Abort: send DELETE, close scorecard, file Investigate g-315-XX. |
 | Decision payload action ∉ FrameData.available_actions | Illegal action. | Substitute `RESET` and log the deviation as evidence; do NOT silently drop. |
 
