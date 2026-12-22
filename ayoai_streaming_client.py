@@ -809,10 +809,12 @@ class AyoaiStreamingClient:
         InternalError), retries up to MAX_TRANSIENT_RETRIES (4) with
         exponential backoff `TRANSIENT_RETRY_BASE_DELAY_S * 2^attempt`
         (2s, 4s, 8s, 16s). Parity with SendUpdate.server.lua:790-820.
+        The HTTP 429 rate limit (g-315-301) and the HTTP 400 step-overlap answer
+        (g-376-445) are retried the same way.
 
         Raises AyoaiStreamingApiError on:
         - Non-transient transport failure (first attempt, no retry)
-        - HTTP non-200 with non-transient body (no retry)
+        - HTTP non-200 with non-transient body, other than those two (no retry)
         - Retry exhaustion (4 transient retries failed)
         - status=fail in the JSON response
         Raises AyoaiStreamingProtocolError on JSON decode failure or
@@ -869,6 +871,8 @@ class AyoaiStreamingClient:
                 # 5xx with transient pattern in body → retry; everything
                 # else (4xx, non-transient 5xx) → raise immediately per
                 # §3.6 line 309 ("4xx: No retry; the request shape is wrong").
+                # Two 4xx answers are not about the request's shape and are
+                # retried below: 429 and the 400 step-overlap answer.
                 body_preview = r.text[:200]
                 # 429 RATE_LIMIT_BURST: the server is telling us to slow down,
                 # not that the request shape is wrong (so NOT the immediate-raise
@@ -878,6 +882,17 @@ class AyoaiStreamingClient:
                 # but a burst that slips through is recoverable, not fatal. g-315-301.
                 if r.status_code == 429 and attempt < MAX_TRANSIENT_RETRIES:
                     last_error = f"HTTP 429 rate-limit: {body_preview}"
+                    continue
+                # 400 "busy processing previous step": the server was still taking in
+                # the previous step. It refuses this one before the step starts and picks
+                # no move for it, so send it again. SendUpdate.server.lua also treats this
+                # answer as not processed. When the refused request carries the game-state
+                # unit, the server has already read it, so the copy sent again reads as a
+                # move that changed no cells (g-376-445).
+                if (r.status_code == 400
+                        and "busy processing previous step" in body_preview
+                        and attempt < MAX_TRANSIENT_RETRIES):
+                    last_error = f"HTTP 400 server busy: {body_preview}"
                     continue
                 if (500 <= r.status_code < 600
                         and self._is_transient_error(body_preview)

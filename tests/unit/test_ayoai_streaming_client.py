@@ -750,6 +750,61 @@ def test_transient_error_retries_exhausted_raises(mock_ayoai_server):
     assert sleep_calls == [2.0, 4.0, 8.0, 16.0]
 
 
+def test_http_400_server_busy_retried_then_succeeds(mock_ayoai_server):
+    """The server's step-overlap refusal is not a bad request: the step is sent again.
+
+    The env server answers it while it is still taking in the previous step's data,
+    and SendUpdate.server.lua retries it for batches with structural changes.
+    One such answer ended a live run (g-376-445).
+    """
+    busy_400 = (400, '{"status":"fail","error":"Server busy processing previous step"}')
+    success_body = '{"status":"success","data":{"decision":{"action":"ACTION1"}}}'
+    session = _ScriptedSession([busy_400, (200, success_body)])
+    sleep_calls: list[float] = []
+    client = AyoaiStreamingClient(
+        streaming_url="http://x/AyoStreamingUpdates",
+        ayo_server_key=CARD_ID,
+        api_key="",
+        session=session,
+        retry_sleep=sleep_calls.append,
+    )
+    try:
+        frame = FrameData(
+            game_id="g-busy",
+            state=GameState.NOT_FINISHED,
+            available_actions=[GameAction.ACTION1],
+        )
+        decision = client.choose_action(frame)
+    finally:
+        client.close()
+
+    assert decision.action == GameAction.ACTION1
+    assert session.call_count == 2
+    assert sleep_calls == [2.0]
+
+
+def test_http_400_other_than_busy_not_retried(mock_ayoai_server):
+    """Any other 400 still raises on the first try: the request itself is wrong."""
+    session = _ScriptedSession([(400, '{"status":"fail","error":"unknown ayoServerKey"}')])
+    sleep_calls: list[float] = []
+    client = AyoaiStreamingClient(
+        streaming_url="http://x/AyoStreamingUpdates",
+        ayo_server_key=CARD_ID,
+        api_key="",
+        session=session,
+        retry_sleep=sleep_calls.append,
+    )
+    try:
+        frame = FrameData(game_id="g-400", state=GameState.NOT_FINISHED)
+        with pytest.raises(AyoaiStreamingApiError, match="HTTP 400"):
+            client.choose_action(frame)
+    finally:
+        client.close()
+
+    assert session.call_count == 1
+    assert sleep_calls == []
+
+
 def test_non_transient_error_not_retried(mock_ayoai_server):
     """A non-transient error (matching no §3.6 pattern) raises on first try."""
     non_transient = requests.exceptions.RequestException("PermissionDenied: forbidden")
@@ -802,7 +857,7 @@ def test_transient_http_500_with_internal_error_body_retried(mock_ayoai_server):
 
 
 def test_http_4xx_never_retried(mock_ayoai_server):
-    """4xx is a request-shape error per §3.6 line 309 — no retry."""
+    """A 4xx is a request-shape error per §3.6 and is not retried; 429 and the busy-step 400 are the exceptions."""
     not_found = (404, "Not Found")
     session = _ScriptedSession([not_found])
     sleep_calls: list[float] = []
