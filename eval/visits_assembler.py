@@ -31,9 +31,11 @@ Inputs
   other visits read "scorecard block missing".
   The per-run log also says how the visit ended. ``end_cause`` is "aborted" when it holds an ERROR
   record that says "aborting play" (the client stopped the visit, for example on an HTTP 502 from the
-  streaming server; ``end_cause_detail`` is that record's first line), "exited" when it holds main.py's
-  "Exiting: agent reached" line and no abort, and "unknown" when no log pairs with the recording or
-  the log holds neither line. A recording pairs with its log by the run guid in both file names.
+  streaming server), "no_frame" when a move got no frame back, "crashed" after an unexpected exception and
+  "interrupted" after Ctrl-C (main.py logs each of the three in its own words); ``end_cause_detail`` is the
+  first line of the record that says which. It is "exited" when the log holds main.py's "Exiting: agent
+  reached" line and none of those, and "unknown" when no log pairs with the recording or the log holds none
+  of these lines. A recording pairs with its log by the run guid in both file names.
 - --ledger (repeatable): the spend ledger (spend_meter.py) of each box that made model calls in
   this run. Rows are attributed to a visit by game id inside the visit's time window, because a
   ledger row's run_id is theory-<game>-<epoch>, not the card id.
@@ -73,10 +75,16 @@ SCORECARD_MARKER = "--- OFFICIAL SCORECARD (read before close) ---"
 SCORECARD_MISSING = "scorecard block missing"
 # main.py's log line: "%(asctime)s | %(levelname)s | %(message)s".
 LOG_RECORD = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} \| (?P<level>[A-Z]+) \| ")
-# main.py's own words for how a run ends: each abort path of the play logs "... aborting play ..." at ERROR, and
-# a run that reaches its end logs one INFO line "Exiting: agent reached N actions". The unit test pins both
-# strings to main.py's source.
+# main.py's own words for how a run ends: each abort path of the play logs "... aborting play ..." at ERROR, the
+# play loop's three other early ends each log a line of their own, and main.py logs one INFO line "Exiting: agent
+# reached N actions" after every end of the loop. Those three lines are older than their exit codes (g-376-337),
+# so a visit run on an older client reads the same way. The unit tests pin every string to main.py.
 ABORT_MARKER = "aborting play"
+EARLY_ENDS = (  # (level, how the message starts, end_cause)
+    ("ERROR", "Failed to get frame, stopping", "no_frame"),
+    ("ERROR", "Game loop failed with error", "crashed"),
+    ("INFO", "Game loop interrupted by user", "interrupted"),
+)
 EXIT_PREFIX = "Exiting: agent reached"
 END_CAUSE_DETAIL_MAX = 200
 # The sequence driver's per-visit facts (seq_driver_tools.py extras), one file per visit under the run directory.
@@ -196,24 +204,28 @@ def _guid(name: str) -> str | None:
 def read_end_cause(path: Path) -> tuple[str, str | None]:
     """How the run in one per-run log ended: (cause, detail).
 
-    "aborted": an ERROR record says the client aborted play; the detail is that record's first line with any game
-    id masked, cut to END_CAUSE_DETAIL_MAX characters. "exited": main.py's Exiting line and no abort. "unknown":
-    neither line is there. Only prefixed lines are read: an unprefixed line continues the record before it (a
-    server's HTML body), and what it says is not main.py's.
+    "aborted": an ERROR record says the client aborted play. "no_frame", "crashed", "interrupted": one of the loop's
+    other early ends (EARLY_ENDS). The first such record decides, and the detail is its first line with any game id
+    masked, cut to END_CAUSE_DETAIL_MAX characters. "exited": main.py's Exiting line and none of those. "unknown":
+    none of these lines is there. Only prefixed lines are read: an unprefixed line continues the record before it
+    (a server's HTML body, a traceback), and what it says is not main.py's.
     """
-    abort: str | None = None
+    ended: tuple[str, str] | None = None
     exited = False
     for line in path.read_text(errors="replace").splitlines():
         match = LOG_RECORD.match(line)
         if not match:
             continue
-        message = line[match.end():]
-        if match["level"] == "ERROR" and ABORT_MARKER in message and abort is None:
-            abort = GAME_ID_SHAPE.sub("<game>", message)[:END_CAUSE_DETAIL_MAX]
-        elif match["level"] == "INFO" and message.startswith(EXIT_PREFIX):
+        level, message = match["level"], line[match.end():]
+        cause = next((c for lv, start, c in EARLY_ENDS if level == lv and message.startswith(start)), None)
+        if cause is None and level == "ERROR" and ABORT_MARKER in message:
+            cause = "aborted"
+        if cause and ended is None:
+            ended = (cause, GAME_ID_SHAPE.sub("<game>", message)[:END_CAUSE_DETAIL_MAX])
+        if level == "INFO" and message.startswith(EXIT_PREFIX):
             exited = True
-    if abort is not None:
-        return "aborted", abort
+    if ended is not None:
+        return ended
     return ("exited", None) if exited else ("unknown", None)
 
 

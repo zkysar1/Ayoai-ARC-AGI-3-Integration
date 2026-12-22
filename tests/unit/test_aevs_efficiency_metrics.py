@@ -13,6 +13,8 @@ error-prone parse point.
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 
 import pytest
 
@@ -238,3 +240,32 @@ def test_load_recording_filters_non_frame_lines(tmp_path):
     m = extract_run_metrics(frames)
     assert m["ticks"] == 2
     assert m["distinct_action6_coords"] == 1
+
+
+# --- the 2x2 runner ----------------------------------------------------------
+
+
+def test_the_runner_marks_a_cell_main_ended_early(tmp_path, monkeypatch, capsys):
+    """main.py logs [ARC-METRICS] after every end of a play, so only its exit code tells a cut-short cell."""
+    from analysis import aevs_2x2_runner as runner
+
+    recording = tmp_path / "run.recording.jsonl"
+    recording.write_text("")
+
+    def fake_run(argv, **kwargs):
+        line = "[ARC-METRICS] " + json.dumps({"recording_path": str(recording)})
+        return subprocess.CompletedProcess(argv, 2 if "--action-value-store" in argv else 0, stdout=line, stderr="")
+
+    cell = {"distinct_action6_coords": 1, "ticks": 2, "final_score": 0, "action_sequence_hash": "h"}
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setattr(runner, "load_recording", lambda path: [])
+    monkeypatch.setattr(runner, "extract_run_metrics", lambda frames: dict(cell))
+    monkeypatch.setenv("ARC_API_KEY", "not-sent-anywhere")
+    out = tmp_path / "report.json"
+    monkeypatch.setattr(sys, "argv", ["aevs_2x2_runner.py", "--games", "gm01-aaaa1111", "--out", str(out)])
+
+    assert runner.main() == 0
+
+    entry = json.loads(out.read_text())["gm01-aaaa1111"]
+    assert [(entry[arm]["exit_code"], entry[arm]["ended_early"]) for arm in ("off", "on")] == [(0, False), (2, True)]
+    assert "gm01-aaaa1111/on ended early" in capsys.readouterr().out
