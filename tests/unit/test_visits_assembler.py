@@ -18,11 +18,14 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
 import main as arc_main
+from ayoai_streaming_client import AyoaiDecision
 from main import read_scorecard_then_close
+from structs import FrameData, GameAction, GameState
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "eval"))
 
@@ -565,6 +568,8 @@ def test_only_a_prefixed_error_record_aborts_a_run_and_only_a_prefixed_info_reco
         ("INFO", "retrying after a server fault; not aborting play yet"),  # the words, at the wrong level
         ("ERROR", "send_delete failed at game end (non-fatal)"),  # an ERROR that is not an abort
         ("WARNING", "Exiting: agent reached 5 actions"),  # the words, at the wrong level
+        ("INFO", "Failed to get frame, stopping"),
+        ("ERROR", "Game loop interrupted by user"),
     ])
     # An unprefixed line continues the record before it (an HTML body, a traceback), so it is never a record.
     log.write_text(log.read_text() + "aborting play\nExiting: agent reached 1 actions\n")
@@ -621,6 +626,54 @@ def test_two_different_logs_for_one_run_guid_are_refused_and_one_file_given_twic
     assert row["end_cause"] == "aborted"
 
 
+# What main.py logs on each of the play loop's other early ends, ahead of the Exiting line _play writes after every end.
+EARLY_END_RUNS = [
+    ("no_frame", [("ERROR", "Action failed: 400 - bad request"), ("ERROR", "Failed to get frame, stopping")]),
+    ("crashed", [("ERROR", "Game loop failed with error: boom\nTraceback (most recent call last):\nValueError: boom")]),
+    ("interrupted", [("INFO", "Game loop interrupted by user")]),
+]
+
+
+@pytest.mark.parametrize(("cause", "records"), EARLY_END_RUNS, ids=[cause for cause, _ in EARLY_END_RUNS])
+def test_each_other_early_end_reads_as_its_own_cause_and_beats_the_exiting_line(
+    tmp_path: Path, cause: str, records: list[tuple[str, str]]
+) -> None:
+    exiting = ("INFO", "Exiting: agent reached 12 actions, took 4.0 seconds (3.00 average fps)")
+    log = _run_log(tmp_path / "run.log", [*records, exiting])
+
+    assert va.read_end_cause(log) == (cause, records[-1][1].splitlines()[0])
+
+
+@pytest.mark.parametrize(
+    ("second_move", "cause"),
+    [(None, "no_frame"), (RuntimeError("the action sender broke"), "crashed"), (KeyboardInterrupt(), "interrupted")],
+    ids=["no-frame", "crash", "ctrl-c"],
+)
+def test_the_log_run_game_loop_writes_for_an_early_end_reads_as_that_end(
+    tmp_path: Path, second_move: Any, cause: str
+) -> None:
+    """main.py's own loop writes the records, in main.py's line format, and the assembler reads them back."""
+    log = logging.getLogger(f"test_end_cause.{cause}")
+    log.setLevel(logging.INFO)
+    log.propagate = False
+    handler = logging.FileHandler(tmp_path / "run.log", encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s | %(levelname)s | %(message)s"))
+    log.addHandler(handler)
+    client = MagicMock()
+    client.choose_action.return_value = AyoaiDecision(
+        action=GameAction.ACTION1, x=None, y=None, reasoning=None, provenance={}
+    )
+    first = FrameData(game_id=GAME, state=GameState.NOT_FINISHED, guid="g-0")
+    sender = MagicMock(side_effect=[first, second_move])
+    try:
+        arc_main.run_game_loop(client, sender, FrameData(score=0), max_actions=5, log=log)
+    finally:
+        log.removeHandler(handler)
+        handler.close()
+
+    assert va.read_end_cause(tmp_path / "run.log")[0] == cause
+
+
 def test_the_words_the_assembler_reads_are_the_words_main_writes() -> None:
     tree = ast.parse(Path(arc_main.__file__).read_text())
     strings = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
@@ -629,4 +682,6 @@ def test_the_words_the_assembler_reads_are_the_words_main_writes() -> None:
     assert aborting, "main.py no longer says 'aborting' anywhere: every run would read as exited"
     assert all(va.ABORT_MARKER in s for s in aborting), aborting  # one reworded abort path would read as exited
     assert any(s.startswith(va.EXIT_PREFIX) for s in strings), "main.py no longer writes the Exiting line"
+    for _, start, cause in va.EARLY_ENDS:
+        assert any(s.startswith(start) for s in strings), f"main.py no longer says {start!r}: {cause} reads as exited"
     assert va.GAME_ID_SHAPE.pattern == arc_main.GAME_ID_SHAPE.pattern

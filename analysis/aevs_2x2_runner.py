@@ -7,7 +7,8 @@ in tests/unit/test_aevs_efficiency_metrics.py).
 
 For each of the 4 cells (2 games x {AEVS off, AEVS on}) it:
   1. invokes main.py (a LIVE ARC episode run via --use-solver-v2 [--action-value-store]),
-  2. captures the structured [ARC-METRICS] line main.py emits (g-315-282 instrumentation),
+  2. captures the structured [ARC-METRICS] line main.py emits (g-315-282 instrumentation) and its exit
+     code; a cell whose run exited non-zero stopped early and is marked ``ended_early``,
   3. extracts coverage metrics from the named recording via aevs_efficiency_metrics
      (post-hoc from the LIVE recording — NOT offline replay, rb-2454),
   4. aggregates a per-game ON-vs-OFF report.
@@ -80,7 +81,7 @@ def _parse_metrics_line(combined_output: str) -> dict[str, Any] | None:
 
 
 def run_cell(game: str, aevs: bool, episodes: int, timeout: int) -> dict[str, Any] | None:
-    """Run one live cell; return the parsed [ARC-METRICS] line (or None)."""
+    """Run one live cell; return the parsed [ARC-METRICS] line with main.py's exit code (or None)."""
     argv = build_argv(game, aevs, episodes)
     proc = subprocess.run(
         argv,
@@ -89,7 +90,12 @@ def run_cell(game: str, aevs: bool, episodes: int, timeout: int) -> dict[str, An
         text=True,
         timeout=timeout,
     )
-    return _parse_metrics_line((proc.stdout or "") + "\n" + (proc.stderr or ""))
+    line = _parse_metrics_line((proc.stdout or "") + "\n" + (proc.stderr or ""))
+    if line is not None:
+        # main.py writes the line after every end of a play, so only the code tells a cut-short cell:
+        # 0 is a WIN or a used-up action budget, anything else stopped the run early (EXIT_* in main.py).
+        line["exit_code"] = proc.returncode
+    return line
 
 
 def main() -> int:
@@ -135,7 +141,12 @@ def main() -> int:
             if not rec_path or not Path(rec_path).is_file():
                 print(f"  WARN: recording missing ({rec_path}) for {g}/{arm}")
                 continue
-            cells[(g, arm)] = extract_run_metrics(load_recording(rec_path))
+            cell = extract_run_metrics(load_recording(rec_path))
+            cell["exit_code"] = metrics_line["exit_code"]
+            cell["ended_early"] = cell["exit_code"] != 0
+            if cell["ended_early"]:
+                print(f"  WARN: {g}/{arm} ended early (main.py exit {cell['exit_code']}): not a full run")
+            cells[(g, arm)] = cell
             print(f"  {g}/{arm}: {cells[(g, arm)]}")
 
     report = aggregate_2x2(cells)
