@@ -198,11 +198,13 @@ def _play_function_node() -> ast.FunctionDef:
 def test_play_ends_by_returning_the_exit_code_run_episodes_reported() -> None:
     """_play's last statement hands back what the episodes reported, not EXIT_OK.
 
-    Structural, like the sibling above: _play cannot be driven without a live ARC
-    and AyoAI session, and a `return EXIT_OK` as its last line would turn every
-    aborted run back into a success (g-376-254). The returned name must also be
-    bound exactly once, by the run_episodes() unpack: `play_exit_code = EXIT_OK`
-    placed before the return passes every other check and brings the defect back.
+    A `return EXIT_OK` as its last line would turn every aborted run back into a
+    success (g-376-254). test_main_play_exit_codes.py runs _play to its return
+    for every way a run ends, but only with the --random decider (g-376-428).
+    This reads the source instead, so it also holds for the branches --random
+    never takes: the returned name is bound exactly once, by the run_episodes()
+    unpack, so a `play_exit_code = EXIT_OK` added under another decider's flag
+    fails here.
     """
     fn = _play_function_node()
     last = fn.body[-1]
