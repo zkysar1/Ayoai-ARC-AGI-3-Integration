@@ -12,9 +12,11 @@ per-tick HandBuiltPolicy:
     touching this adapter.
   - EVERY TICK, the decider that _route_episode picked at the boundary (the
     DeterministicExecutor, a seeded HandBuiltPolicy or an explorer) reads the
-    current FrameFeatures and returns an action. No LLM in the per-tick path
-    (echo/self.md Constraint 1: tiny-compute-safe) unless the opt-in theory
-    arm is on (design/theory-step.md).
+    current FrameFeatures and returns an action. An episode the policy steers
+    can open with probes (calibration, toggle), and the executor takes it over
+    when the calibration is unusable or the toggle or alignment is done. No LLM
+    in the per-tick path (echo/self.md Constraint 1: tiny-compute-safe) unless
+    the opt-in theory arm is on (design/theory-step.md).
 
 Framework-routed (echo/self.md Constraint 2): every decision still flows
 through the streaming-contract surface (ADD/UPDATE/DELETE shape preserved),
@@ -748,7 +750,7 @@ class SolverV2StreamingAdapter:
            EpisodePrior, and reset tick_in_episode to 0.
         2. Build FrameFeatures via the shared perception.extract() over the
            buffered history (then append the current grid to history).
-        3. Ask the episode's decider (_route_episode: an explorer, the seeded
+        3. Ask the episode's current decider (an explorer, a probe, the seeded
            HandBuiltPolicy or the DeterministicExecutor) for a decision, then
            let the opt-in V4 and theory arms replace it.
         4. Convert the action id to GameAction; package as AyoaiDecision with

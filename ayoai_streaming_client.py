@@ -7,11 +7,11 @@ tests), receive a decision response, parse it into a `GameAction` (+ optional
 x,y for ACTION6) with provenance metadata.
 
 Scope:
-- Two wires. The operations wire (g-315-17) is the canonical AyoaiV1 schema
-  specified in `design/integration-design.md` §3.2 (attributes) and §3.4
+- Two wires. The operations wire (g-315-17) is the schema that
+  `design/integration-design.md` specifies in §3.2 (attributes) and §3.4
   (tick-by-tick flow). With `unit_wire_scope` set, the unit wire
   (`unit_wire.py`, g-376-201) reports each frame as `envUnitUpdates` instead;
-  main.py uses it by default for a run that can (g-376-204).
+  it is the default of a live --use-port-client run (g-376-204).
 - ADD on game start, UPDATE per tick (with `pending_decision=true`),
   DELETE on scorecard close. `choose_action()` is the per-tick UPDATE
   caller (the original g-315-15 surface); `send_add()` and `send_delete()`

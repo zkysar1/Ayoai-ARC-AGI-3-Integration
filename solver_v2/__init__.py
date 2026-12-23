@@ -12,7 +12,8 @@ Per g-315-134-a (offline-executable v2 spine). solver_v2 inverts solver_v0's
     explorer, whichever suits the episode's seed and actions. NO LLM is in the
     per-tick hot path — that is the entire point of the v2 design
     (tiny-compute-safe per echo/self.md Constraint 1; the expensive seed is
-    amortized across an episode).
+    amortized across an episode). The one exception is opt-in: the theory arm
+    (design/theory-step.md).
 
 Modules (filed under asp-315), first the spine:
 - episode (episode.py) — EpisodePrior, EpisodeContext, EpisodeBoundaryDetector
@@ -22,7 +23,7 @@ Modules (filed under asp-315), first the spine:
 - streaming_adapter (streaming_adapter.py) — SolverV2StreamingAdapter,
   conforming to the AyoaiStreamingClient public surface (framework-routed
   per echo/self.md Constraint 2), wired via main.py --use-solver-v2. Its
-  _route_episode picks the per-tick decider once per episode.
+  _route_episode picks the decider each episode starts with.
 
 Added since:
 - calibration, toggle_probe — probes at the start of a steered episode: how
@@ -43,6 +44,8 @@ Perception is SHARED with solver_v0 (solver_v0.perception.extract) — feature
 extraction is decision-source-agnostic, so the spine reuses it rather than
 duplicating (single source of truth).
 
-Offline-testable: pure in-process Python by default. Only the BitNet provider
-makes a request, through an injectable session.
+Offline-testable: pure in-process Python by default. What makes requests: the
+BitNet provider, through an injectable session; ServedTreeStreamingAdapter
+(bt_streaming_adapter), through the client it wraps; and the opt-in theory arm
+(adapters/arc_theory.py), through its model client.
 """

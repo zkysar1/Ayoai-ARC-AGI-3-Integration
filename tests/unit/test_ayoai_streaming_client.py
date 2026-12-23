@@ -18,8 +18,9 @@ Added in g-315-17:
 - last_action_id/x/y/reasoning echo of the prior tick's action_input
 
 The wire shape asserted here is the spec for the operations wire. The unit
-wire, main.py's default, has its own tests (test_streaming_client_unit_wire.py
-and test_unit_wire.py). Nothing here reaches a live backend.
+wire, the default of a live --use-port-client run, has its own tests
+(test_streaming_client_unit_wire.py and test_unit_wire.py). Nothing here
+reaches a live backend.
 """
 
 from __future__ import annotations
