@@ -707,8 +707,7 @@ def _play(server_stop: RunServerStop) -> int:
             "Mock AyoAI streaming URL (e.g. http://127.0.0.1:PORT/AyoStreamingUpdates). "
             "When set, skips the live AyoAI session-open (g-315-03) and routes "
             "decisions through this URL instead. Used to exercise the streaming "
-            "client end-to-end against MockAyoaiServer while g-315-11 (cold-start "
-            "chain) is still gated."
+            "client end-to-end against MockAyoaiServer."
         ),
     )
     parser.add_argument(
@@ -717,11 +716,10 @@ def _play(server_stop: RunServerStop) -> int:
         default=None,
         help=(
             "Solver/decision-source name encoded into the recording prefix "
-            "(third segment of game.solver.level.guid.recording.jsonl per "
-            "recorder.get_prefix docstring). Defaults to 'mock' when "
-            "--mock-url is set, else 'ayoai'. g-315-44 cutover — when "
-            "named solvers (v0, etc.) land per g-315-05 spec, pass the "
-            "concrete name here so recordings are self-describing."
+            "(second segment of game.solver.level.guid.recording.jsonl per "
+            "recorder.get_prefix docstring). Defaults to the decider's own "
+            "name: solver-v0, solver-v2, vessel, port, random, mock or ayoai "
+            "(g-315-44)."
         ),
     )
     parser.add_argument(
@@ -730,7 +728,7 @@ def _play(server_stop: RunServerStop) -> int:
         default="0",
         help=(
             "Level/instance identifier encoded into the recording prefix "
-            "(fourth segment of game.solver.level.guid.recording.jsonl per "
+            "(third segment of game.solver.level.guid.recording.jsonl per "
             "recorder.get_prefix docstring). Defaults to '0' as placeholder "
             "until env-class level conventions land (g-315-44 cutover)."
         ),
@@ -763,8 +761,7 @@ def _play(server_stop: RunServerStop) -> int:
             "default decider is the vessel (the port decides under --oracle). "
             "Route per-tick decisions through the solver_v2 episode-seeded "
             "pipeline, in-process. A SeedProvider produces an EpisodePrior "
-            "once per episode "
-            "(deterministic oracle stub in this spine; BitNet in g-315-134-d); "
+            "once per episode (BitNet, through the AyoAI session); "
             "a deterministic executor reads it each tick -- no LLM in the "
             "per-tick path. Preserves framework-routing per echo/self.md "
             "Constraint 2 (decisions still flow through the streaming-contract "
@@ -1198,7 +1195,7 @@ def _play(server_stop: RunServerStop) -> int:
         if importlib.util.find_spec("arcengine") is None:
             parser.error(
                 "--use-port-client needs arcengine, which only the optional [offline] extra "
-                'installs (pyproject.toml): .venv/bin/pip install "arc-agi==0.9.9" "arcengine==0.9.3"'
+                'installs (pyproject.toml): uv pip install "arc-agi==0.9.9" "arcengine==0.9.3"'
             )
         adapter_only = [
             flag

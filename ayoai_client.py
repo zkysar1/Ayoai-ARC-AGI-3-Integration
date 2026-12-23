@@ -790,7 +790,7 @@ def open_ayoai_session(
     if not resolved_api_key:
         raise AyoaiSessionError(
             "Neither AYOAI_API_KEY nor AYO_OPERATOR_KEY set — pass api_key= "
-            "or set one of the env vars (see .env.example)"
+            "or set one of the env vars (see README.md)"
         )
 
     payload = {"ayoServerKey": card_id, "ayoEnvironmentKey": env_key}
