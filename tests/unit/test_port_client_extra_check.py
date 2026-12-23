@@ -52,7 +52,7 @@ def _main_py(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
 def _install_line() -> str:
     """The install line the message must carry, built from the offline extra itself."""
     extras = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]["optional-dependencies"]
-    return "pip install " + " ".join(f'"{pin}"' for pin in extras["offline"])
+    return "uv pip install " + " ".join(f'"{pin}"' for pin in extras["offline"])
 
 
 @pytest.mark.parametrize("extra", [[], ["--oracle"]], ids=["vessel", "oracle"])
