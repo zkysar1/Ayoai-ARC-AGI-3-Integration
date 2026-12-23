@@ -821,7 +821,9 @@ def test_score_stagnant_case_by_case(deltas: list[int | None], stagnant: bool) -
     [
         pytest.param([(2, True, 0), (1, True, 0)] * 4, 1, id="equal counts go to the lowest id"),
         pytest.param([(1, False, 0)] * 5 + [(2, True, 0)] * 3, 2, id="a move that changed nothing counts too"),
-        pytest.param([(1, True, 0)] * 2 + [(2, True, 0)] + [(3, True, 0)] * 8, 2, id="moves before the window count too"),
+        pytest.param(
+            [(1, True, 0)] * 2 + [(2, True, 0)] + [(3, True, 0)] * STAGNATION_WINDOW, 2, id="moves before the window count too"
+        ),
     ],
 )
 def test_stagnation_coverage_case_by_case(moves: list[tuple[int, bool, int | None]], least: int) -> None:
