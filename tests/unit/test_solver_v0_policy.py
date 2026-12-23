@@ -778,7 +778,10 @@ def test_stagnation_coverage_yields_to_reward_signal() -> None:
 
 def _after(*moves: tuple[int, bool, int | None]) -> HandBuiltPolicy:
     """A policy that has made these moves: (action, frame changed, score delta)."""
-    return HandBuiltPolicy(history=[ActionOutcome(*m) for m in moves])
+    policy = HandBuiltPolicy()
+    for move in moves:
+        policy.observe(*move)
+    return policy
 
 
 @pytest.mark.parametrize(
@@ -792,6 +795,7 @@ def _after(*moves: tuple[int, bool, int | None]) -> HandBuiltPolicy:
         ),
         pytest.param([(3, True, 1), (2, True, 1)], [3, 2], 2, id="equal means go to the lowest id"),
         pytest.param([(1, True, 1), (1, True, -1), (2, True, -1)], [1, 2], None, id="a mean of zero or less does not win"),
+        pytest.param([(2, True, 1)] + [(2, True, 0)] * 2000, [1, 2], 2, id="a point scored 2,000 moves ago counts"),
     ],
 )
 def test_best_score_action_case_by_case(
@@ -821,13 +825,31 @@ def test_score_stagnant_case_by_case(deltas: list[int | None], stagnant: bool) -
     [
         pytest.param([(2, True, 0), (1, True, 0)] * 4, 1, id="equal counts go to the lowest id"),
         pytest.param([(1, False, 0)] * 5 + [(2, True, 0)] * 3, 2, id="a move that changed nothing counts too"),
-        pytest.param(
-            [(1, True, 0)] * 2 + [(2, True, 0)] + [(3, True, 0)] * STAGNATION_WINDOW, 2, id="moves before the window count too"
-        ),
+        pytest.param([(1, True, 0)] * 2 + [(2, True, 0)] + [(3, True, 0)] * 2000, 2, id="moves made 2,000 moves ago count too"),
     ],
 )
 def test_stagnation_coverage_case_by_case(moves: list[tuple[int, bool, int | None]], least: int) -> None:
     assert _after(*moves)._stagnation_coverage_action([2, 1], stagnant=True) == least
+
+
+def test_the_rules_see_the_moves_made_since_they_were_last_asked() -> None:
+    policy = _after(*[(3, True, 0)] * (STAGNATION_WINDOW - 1))
+    assert not policy._score_stagnant()
+    assert policy._stagnation_coverage_action([1, 2], stagnant=True) == 1
+    assert policy._best_positive_score_delta_action([1, 2]) is None
+    assert policy._cell_feature_score_means() == {}
+
+    policy.observe(1, frame_changed=True, score_delta=0)
+    assert policy._score_stagnant()
+    assert policy._stagnation_coverage_action([1, 2], stagnant=True) == 2
+
+    policy.observe(2, frame_changed=True, score_delta=1)
+    assert policy._best_positive_score_delta_action([1, 2]) == 2
+    assert policy._stagnation_coverage_action([1, 2], stagnant=True) == 1
+    assert not policy._score_stagnant()
+
+    policy.observe(6, frame_changed=True, score_delta=1, cell_role="rare", cell_churn_bucket=1)
+    assert policy._cell_feature_score_means() == {("rare", 1): 1}
 
 
 # ── g-315-132: deterministic directed target-seeking (rule 4.6) ──────────────
