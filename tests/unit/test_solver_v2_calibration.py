@@ -12,8 +12,8 @@ Per g-315-134-b. Covers the three surfaces:
     recorded episode") + consumability by the solver_v0 policy.
 
 All offline — synthetic worlds, the first moves of a recorded game the repo holds,
-and ls20 recordings where recordings/ has them (it is gitignored: a fresh clone
-skips those tests); no live env.
+and ls20 and cn04 recordings where recordings/ has them (it is gitignored: a fresh
+clone skips those tests); no live env.
 """
 
 from __future__ import annotations

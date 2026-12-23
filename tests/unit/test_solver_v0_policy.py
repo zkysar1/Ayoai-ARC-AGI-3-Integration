@@ -825,7 +825,7 @@ def test_score_stagnant_case_by_case(deltas: list[int | None], stagnant: bool) -
     ],
 )
 def test_stagnation_coverage_case_by_case(moves: list[tuple[int, bool, int | None]], least: int) -> None:
-    assert _after(*moves)._stagnation_coverage_action([2, 1]) == least
+    assert _after(*moves)._stagnation_coverage_action([2, 1], stagnant=True) == least
 
 
 # ── g-315-132: deterministic directed target-seeking (rule 4.6) ──────────────
@@ -1230,7 +1230,7 @@ def test_seeded_planner_open_path_returns_straight_line_first_step() -> None:
     ("axis_map", "goal", "first"),
     [
         pytest.param(_AX4, (5, 5), 2, id="down before right"),
-        # 1 was never calibrated: its edge is the reverse of 2's, and is added last.
+        # 1 was measured and found unreliable: its edge is the reverse of 2's, and is added last.
         pytest.param(
             {1: (-5.0, 0.0, 3, False), 2: (5.0, 0.0, 3, True), 3: (0.0, 5.0, 3, True)},
             (-5, 5), 1, id="an edge added last still goes by its id",

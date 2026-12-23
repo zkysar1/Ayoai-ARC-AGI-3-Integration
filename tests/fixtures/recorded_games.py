@@ -1,8 +1,8 @@
 """The first moves of the recorded games this repo holds, for tests that want real frames.
 
 A recording of a live game lies in recordings/, which is gitignored, so a test that needs
-one does not run on a fresh clone. eval/parity holds whole games of the first dev games,
-played offline (format: eval/decision-parity.md), and these run everywhere.
+one does not run on a fresh clone. eval/parity holds 2,001 moves of each of the first dev
+games, played offline (format: eval/decision-parity.md), and these run everywhere.
 """
 
 from __future__ import annotations

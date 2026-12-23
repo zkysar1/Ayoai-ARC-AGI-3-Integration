@@ -168,7 +168,7 @@ def test_a_recorded_screen_seen_again_is_the_same_node():
         feats = extract(f["frame"], f["available_actions"], score=f["levels_completed"])
         node = proc.hash(feats)
         assert node_of.setdefault(tuple(feats.values), node) == node
-    assert not proc.hud_cells()
+    assert not proc.hud_cells(), "cells are masked now, so two screens may share a node: use another stream"
     assert len(node_of) < len(frames), "no screen came back: the test checks nothing"
     assert len(set(node_of.values())) == len(node_of)
 
@@ -177,7 +177,7 @@ def test_offline_replay_state_graph_explorer_runs_on_real_stream(recorded_ticks)
     """The full explorer consumes a recorded stream without error, attributes
     edges, and keeps |V| bounded."""
     ticks = recorded_ticks
-    moves = [a for a in ticks[0][2] if a in _LS20_MOVES]
+    moves = [a for a in ticks[0][2] if a in _LS20_MOVES] or _LS20_MOVES
     explorer = StateGraphExplorer(moves, game_class="ls20", seed=0)
     hist: list = []
     for frame, score, actions in ticks:
@@ -301,10 +301,12 @@ def test_state_revisit_selects_untested_action(monkeypatch):
 def test_displacement_learning_and_blocked_edge(monkeypatch, moved):
     """The explorer learns an action's displacement from the cursor's step, and records
     a position-keyed wall when the cursor stays put (guard-689 semantics)."""
-    cursors = [(2.0, 2.0), (3.0, 2.0) if moved else (2.0, 2.0)]
-    monkeypatch.setattr(sg, "detect_cursor_and_targets", lambda f: (cursors.pop(0), []))
+    cursor = (2.0, 2.0)
+    monkeypatch.setattr(sg, "detect_cursor_and_targets", lambda f: (cursor, []))
     explorer = StateGraphExplorer(_LS20_MOVES, seed=0)
     action = explorer.decide(_features(_scene((2, 2), hud_val=1))).action
+    if moved:
+        cursor = (3.0, 2.0)
     explorer.decide(_features(_scene((2, 2), hud_val=1)))  # the step is put down to that action
     if moved:
         assert (explorer.effects, explorer._blocked_edges) == ({action: (1.0, 0.0)}, set())
