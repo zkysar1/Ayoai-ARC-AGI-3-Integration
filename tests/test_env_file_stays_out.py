@@ -9,6 +9,10 @@ import os
 import runpy
 from pathlib import Path
 
+import dotenv
+
+import main
+
 MAIN_PY = Path(__file__).resolve().parents[1] / "main.py"
 
 
@@ -18,3 +22,5 @@ def test_loading_main_reads_no_env_file(tmp_path, monkeypatch):
     monkeypatch.setenv("ARC_API_KEY", "")
     runpy.run_path(str(MAIN_PY))
     assert os.environ["ARC_API_KEY"] == ""
+    # The copy of main that the test modules import was loaded with the loading off, too.
+    assert main.load_dotenv is dotenv.load_dotenv
