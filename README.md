@@ -84,6 +84,8 @@ Use `python -m pytest`. The bare `pytest` script cannot collect this repo (`Modu
 
 Where `uv` is not installed, the gate is `.venv/bin/python -m pytest -q -p no:cacheprovider`, `.venv/bin/ruff check .` and `.venv/bin/mypy .`.
 
+`uv run python tests/perf/bench_recorded_games.py` shows recorded games to both solvers and both wires, and prints the time per move and a digest of what they chose or sent. Run it before and after a change that should only make a move cheaper: the digests must stay the same.
+
 ## What is where
 
 | Path | What it holds |
