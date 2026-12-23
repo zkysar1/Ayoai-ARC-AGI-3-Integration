@@ -826,14 +826,14 @@ class HandBuiltPolicy:
         action id for determinism (sorted iteration + strict-greater test)."""
         best_action: Optional[int] = None
         best_mean = 0.0  # strictly-positive gate: only means > 0 qualify
-        for action_id in sorted(set(candidates)):
+        # An action whose deltas are all zero has mean 0, so it cannot qualify.
+        nonzero = {o.action for o in self.history if o.score_delta}
+        for action_id in sorted(nonzero.intersection(candidates)):
             deltas = [
                 o.score_delta
                 for o in self.history
                 if o.action == action_id and o.score_delta is not None
             ]
-            if not deltas:
-                continue
             mean = sum(deltas) / len(deltas)
             if mean > best_mean:
                 best_mean = mean
@@ -887,10 +887,16 @@ class HandBuiltPolicy:
         (deferred-observe, g-315-108), so a long run of zero-delta ticks is
         exactly the bootstrap-gap state g-315-130 measured (0 score / ~600
         ticks)."""
-        scored = [o for o in self.history if o.score_delta is not None]
-        if len(scored) < STAGNATION_WINDOW:
-            return False
-        return all(o.score_delta == 0 for o in scored[-STAGNATION_WINDOW:])
+        scored = 0
+        for o in reversed(self.history):
+            if o.score_delta is None:
+                continue
+            if o.score_delta != 0:
+                return False
+            scored += 1
+            if scored == STAGNATION_WINDOW:
+                return True
+        return False
 
     def _stagnation_coverage_action(
         self, candidates: List[int], stagnant: Optional[bool] = None
@@ -916,10 +922,8 @@ class HandBuiltPolicy:
             stagnant = self._score_stagnant()
         if not stagnant:
             return None
-        counts = sorted(
-            (sum(1 for o in self.history if o.action == c), c) for c in candidates
-        )
-        return counts[0][1] if counts else None
+        issued = Counter([o.action for o in self.history])
+        return min(candidates, key=lambda c: (issued[c], c), default=None)
 
     @staticmethod
     def _detect_cursor_and_targets(
