@@ -254,6 +254,7 @@ class FrontierCoverageExplorer:
     decide() returns a simple-action ExecutorDecision (x=y=None); the explorer
     never issues ACTION6 (a click) or RESET (game-control) — move_actions_from
     already excludes both from the action set it is constructed with.
+    ``game_class`` has no effect; it stays so that existing calls keep working.
     """
 
     def __init__(
@@ -264,7 +265,6 @@ class FrontierCoverageExplorer:
     ) -> None:
         # Sorted, de-duplicated move-action ids (deterministic bootstrap order).
         self._moves: list[int] = sorted({int(a) for a in move_actions})
-        self._game_class = game_class
         # g-315-377: when ON, stage-2 declines to RIDE a committed action whose
         # moving samples are teleport-tainted (board-changer fingerprint). OFF
         # (default) preserves byte-identical pre-flag behavior.
@@ -474,11 +474,6 @@ class FrontierCoverageExplorer:
     def effects(self) -> dict[int, tuple[float, float]]:
         """Copy of the learned per-action displacement model (for inspection)."""
         return dict(self._effects)
-
-    @property
-    def committed(self) -> Optional[int]:
-        """The action currently committed to (None before the first turn)."""
-        return self._committed
 
     @property
     def action_counts(self) -> dict[int, int]:

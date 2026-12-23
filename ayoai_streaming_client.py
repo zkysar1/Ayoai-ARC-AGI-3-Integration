@@ -910,19 +910,9 @@ class AyoaiStreamingClient:
                     f"(tick {self._tick}): {body_preview}"
                 )
 
-            # 200 OK — break out of the retry loop and process the body.
+            # 200 OK — break out of the retry loop and process the body. The loop
+            # ends no other way: the last attempt raises above instead of retrying.
             break
-        else:
-            # Loop completed without break — retry exhausted. This branch
-            # is only reached if all 5 attempts hit `continue` (none returned
-            # 200, none raised non-transient). The last `continue` came from
-            # either a transport exception or a 5xx body; the inline raises
-            # above don't reach here because they have `attempt < MAX_...`
-            # gating, so this is the canonical "exhausted" path.
-            raise AyoaiStreamingApiError(
-                f"streaming POST exhausted {MAX_TRANSIENT_RETRIES} transient retries "
-                f"(tick {self._tick}). Last: {last_error}"
-            )
 
         try:
             body = r.json()

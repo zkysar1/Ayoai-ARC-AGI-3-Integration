@@ -22,7 +22,6 @@ FrameFeatures (see perception.py). No Lambda or HTTP dependency.
 
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
@@ -269,12 +268,3 @@ def _seed_registry() -> None:
 
 
 _seed_registry()
-
-
-def palette_dominant_color(features: FrameFeatures) -> Optional[int]:
-    """Helper exposed for downstream policy use: dominant palette value
-    or None if the frame is empty. Used by sig-13/14 indirectly."""
-    if not features.palette:
-        return None
-    most_common: list[tuple[int, int]] = Counter(features.palette).most_common(1)
-    return most_common[0][0] if most_common else None
