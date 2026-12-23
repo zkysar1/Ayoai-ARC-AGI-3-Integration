@@ -1,13 +1,16 @@
 """`mypy .` has to pass on a plain `uv sync`, with no optional extra installed.
 
-mypy reports a missing package only on a machine that lacks it. Code that imports
-a package only an extra installs therefore passes for whoever has the extra, and
-fails the required `uv run mypy .` for everyone else, unless pyproject.toml gives
-the package an ignore_missing_imports override. numpy did exactly that from
-2026-11-06 (aa1786d): it arrives with [offline], through arcengine.
+mypy reports a missing package only on a machine that lacks it. Checked code that
+imports a package only an extra installs therefore passes for whoever has the
+extra, and fails the required `uv run mypy .` for everyone else, unless
+pyproject.toml gives the package an ignore_missing_imports override. numpy did
+exactly that from 2026-11-06 (aa1786d): it arrives with [offline], through
+arcengine.
 
 This reads uv.lock, pyproject.toml and the imports. It runs no mypy and needs no
-extra, so it gives the same answer on every machine.
+extra, so it gives the same answer on every machine. It covers missing imports
+only: without the extra such a package's types are Any, and what strict mypy says
+about that shows only when mypy runs without the extra.
 """
 
 from __future__ import annotations
@@ -16,6 +19,8 @@ import ast
 import tomllib
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from tests.test_house_rules import python_files
 
@@ -51,49 +56,109 @@ def packages_only_in_extras(lock: dict[str, Any]) -> set[str]:
     return {name.replace("-", "_") for name in extras - always}
 
 
+def _imports(path: Path) -> list[ast.Import | ast.ImportFrom]:
+    return [
+        node
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Import)
+        or (isinstance(node, ast.ImportFrom) and node.module and not node.level)
+    ]
+
+
+def files_mypy_checks(root: Path, exclude: list[str]) -> list[Path]:
+    """The files `mypy .` starts from, then the excluded ones their imports lead to."""
+    files = {
+        ".".join(path.relative_to(root).with_suffix("").parts): path
+        for path in python_files(root)
+    }
+    checked = [p for p in files.values() if p.relative_to(root).parts[0] not in exclude]
+    for path in checked:  # grows while it runs
+        for node in _imports(path):
+            names = [alias.name for alias in node.names]
+            if isinstance(node, ast.ImportFrom):
+                names = [str(node.module), *(f"{node.module}.{name}" for name in names)]
+            checked += [files[n] for n in names if n in files and files[n] not in checked]
+    return checked
+
+
 def uncovered_imports(
     root: Path, lock: dict[str, Any], pyproject: dict[str, Any]
 ) -> list[str]:
-    """'path:line: package' for each import, outside tests/, of a package only an
-    extra installs that has no ignore_missing_imports override."""
+    """'path:line: module' for each import, in a file mypy checks, of a package only
+    an extra installs that no ignore_missing_imports override matches."""
     optional = packages_only_in_extras(lock)
-    covered: set[str] = set()
+    patterns: list[str] = []
     for override in pyproject["tool"]["mypy"]["overrides"]:
         if override.get("ignore_missing_imports"):
             module = override["module"]
-            covered.update([module] if isinstance(module, str) else module)
-    out: list[str] = []
-    for path in python_files(root):
-        rel = path.relative_to(root)
-        if rel.parts[0] == "tests":
-            continue
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-                names = [node.module]
-            else:
-                continue
-            for package in {name.partition(".")[0] for name in names}:
-                if package in optional and package not in covered:
-                    out.append(f"{rel.as_posix()}:{node.lineno}: {package}")
-    return out
+            patterns += [module] if isinstance(module, str) else module
+
+    def covered(module: str) -> bool:  # as mypy matches: "a.*" is a and all below it
+        return any(
+            module == p or (p.endswith(".*") and f"{module}.".startswith(p[:-1]))
+            for p in patterns
+        )
+
+    return [
+        f"{path.relative_to(root).as_posix()}:{node.lineno}: {module}"
+        for path in files_mypy_checks(root, pyproject["tool"]["mypy"]["exclude"])
+        for node in _imports(path)
+        for module in (
+            [alias.name for alias in node.names]
+            if isinstance(node, ast.Import)
+            else [str(node.module)]
+        )
+        if module.partition(".")[0] in optional and not covered(module)
+    ]
 
 
 def test_every_import_from_an_extra_has_an_override() -> None:
     assert uncovered_imports(REPO, _toml("uv.lock"), _toml("pyproject.toml")) == []
 
 
-def test_control_import_without_an_override_is_caught(tmp_path: Path) -> None:
-    (tmp_path / "agent").mkdir()
-    (tmp_path / "agent" / "uses.py").write_text(
-        "import json\n\ndef load():\n    from numpy.linalg import norm\n    return norm\n"
-    )
-    lock, pyproject = _toml("uv.lock"), _toml("pyproject.toml")
-    assert "numpy" in packages_only_in_extras(lock)
-    assert "requests" not in packages_only_in_extras(lock)
-    assert uncovered_imports(tmp_path, lock, pyproject) == []
-    pyproject["tool"]["mypy"]["overrides"] = [
-        o for o in pyproject["tool"]["mypy"]["overrides"] if "numpy" not in o["module"]
+# The controls below use an invented lock file: numpy comes only with the extra,
+# through arcengine, and requests comes with both.
+LOCK = {
+    "package": [
+        {
+            "name": PROJECT,
+            "dependencies": [{"name": "requests"}],
+            "dev-dependencies": {"dev": [{"name": "pytest"}]},
+            "optional-dependencies": {"offline": [{"name": "arcengine"}]},
+        },
+        {"name": "arcengine", "dependencies": [{"name": "numpy"}, {"name": "requests"}]},
+        {"name": "numpy"},
+        {"name": "pytest"},
+        {"name": "requests"},
     ]
-    assert uncovered_imports(tmp_path, lock, pyproject) == ["agent/uses.py:4: numpy"]
+}
+
+
+def test_control_the_lock_file_tells_the_extras_packages_apart() -> None:
+    assert packages_only_in_extras(LOCK) == {"arcengine", "numpy"}
+
+
+@pytest.mark.parametrize(
+    ("patterns", "missing"),
+    [
+        ([], ["agent/uses.py:4: numpy.linalg", "analysis/used.py:1: numpy"]),
+        (["numpy"], ["agent/uses.py:4: numpy.linalg"]),
+        (["numpy.*"], []),
+        (["numpy", "numpy.*"], []),
+    ],
+)
+def test_control_an_import_without_an_override_is_caught(
+    tmp_path: Path, patterns: list[str], missing: list[str]
+) -> None:
+    for name, text in {
+        "agent/uses.py": "import requests\n\ndef load():\n    from numpy.linalg import norm\n    return norm\n",
+        "agent/more.py": "from analysis import used\n",
+        "analysis/used.py": "import numpy\n",  # excluded, but checked code imports it
+        "analysis/probe.py": "import numpy\n",  # excluded and imported by nothing
+        "tests/test_it.py": "import numpy\n",
+    }.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text)
+    override = {"module": patterns, "ignore_missing_imports": True}
+    config = {"tool": {"mypy": {"exclude": ["tests", "analysis"], "overrides": [override]}}}
+    assert uncovered_imports(tmp_path, LOCK, config) == missing
