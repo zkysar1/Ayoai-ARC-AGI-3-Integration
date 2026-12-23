@@ -187,7 +187,7 @@ def test_corrected_path_runs_end_to_end_and_records(
     through the thin BehaviorTreeStreamingAdapter (g-315-291), against a scripted
     mock game, with a real Recorder attached. Closes the recorder=None gap the
     g-315-291 tests left: confirms a complete loop runs (RESET -> strategic
-    actions -> GAME_OVER termination) AND a recording JSONL is written with one
+    actions -> the last scripted frame) AND a recording JSONL is written with one
     record per tick carrying frame data + decision provenance.
 
     The live-ARC game transport (three.arcprize.org) and the live-frontier
@@ -212,7 +212,8 @@ def test_corrected_path_runs_end_to_end_and_records(
         tree, ayo_server_key="card-g315293", arc_game_id="bt-frontier"
     )
     # Scripted mock game: RESET resolves to a live frame, then the score climbs
-    # and the game ends on GAME_OVER (the loop's terminal condition).
+    # and the attempt is lost. The loop answers that GAME_OVER with a RESET, finds
+    # the script used up and stops.
     scripted = [
         _live_frame(score=0, guid="play-1"),
         _live_frame(score=0, guid="play-1"),
@@ -234,7 +235,7 @@ def test_corrected_path_runs_end_to_end_and_records(
         log=logging.getLogger("test"),
     )
 
-    # Complete loop executed: RESET first, strategic actions, GAME_OVER end.
+    # Complete loop executed: RESET first, strategic actions, the script used up.
     assert action_count >= 5
     assert elapsed >= 0
     assert sender.calls[0][0] == GameAction.RESET
@@ -245,7 +246,7 @@ def test_corrected_path_runs_end_to_end_and_records(
     assert len(events) == action_count, "recorded count != loop action count"
 
     # First record is the client RESET; strategic records carry bt-executor
-    # provenance; the run terminates on a GAME_OVER frame.
+    # provenance; the last record is the script's GAME_OVER frame.
     assert events[0]["data"]["decision_provenance"]["decided_by"] == "client"
     strategic = [
         e

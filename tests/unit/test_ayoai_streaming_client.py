@@ -17,12 +17,10 @@ Added in g-315-17:
 - DELETE on game-end lifecycle (send_delete)
 - last_action_id/x/y/reasoning echo of the prior tick's action_input
 
-When g-315-11 closes and the live backend is reachable, these tests should
-pass unchanged against the live URL too — the wire shape they assert IS
-the spec, so the client + mock + live backend are wire-compatible.
-
-OUT OF SCOPE (g-315-04 outcome 2, blocked on g-315-11):
-- Live recording against real AyoAI hostname + 8787 endpoint.
+The wire shape asserted here is the spec for the operations wire. The unit
+wire, the default of a live --use-port-client run, has its own tests
+(test_streaming_client_unit_wire.py and test_unit_wire.py). Nothing here
+reaches a live backend.
 """
 
 from __future__ import annotations

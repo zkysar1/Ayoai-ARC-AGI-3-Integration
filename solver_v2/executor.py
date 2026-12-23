@@ -1,8 +1,10 @@
 """solver_v2/executor.py — Deterministic per-tick executor for the v2 spine.
 
-Per g-315-134-a. The executor is the v2 HOT PATH: it runs every tick and MUST
-stay tiny-compute-safe (echo/self.md Constraint 1). It carries NO LLM — it
-only reads the EpisodePrior the SeedProvider produced once at the episode
+Per g-315-134-a. The executor is a v2 HOT PATH: it runs every tick of an
+episode that _route_episode (streaming_adapter.py) leaves to it, and the rest
+of a steered episode that is handed over to it, and MUST stay
+tiny-compute-safe (echo/self.md Constraint 1). It carries NO LLM — it only
+reads the EpisodePrior the SeedProvider produced once at the episode
 boundary, plus the current FrameFeatures, and returns an action.
 
 Spine behavior: cycle deterministically through the prior's action_plan,

@@ -37,7 +37,7 @@ def test_live_adapter_refuses_without_env(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv(LIVE_ENV_VAR, "https://example.invalid/arc")
     adapter = LiveAdapter()
     assert adapter.endpoint == "https://example.invalid/arc"
-    # next_frame stays unimplemented until the live client lands.
+    # next_frame is a stub: live play goes through SolverV0StreamingAdapter.
     with pytest.raises(NotImplementedError):
         adapter.next_frame()
 

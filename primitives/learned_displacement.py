@@ -7,8 +7,7 @@ They all operate on the shared ``Cell`` type (``frontier_coverage``) and carry Z
 env-specific content: an action's cell-delta is LEARNED from observed Executor effects and
 replayed as a forward projection the same way in every environment. This module hoists that
 seam into one place so each ProximityModel COMPOSES it (rb-2166: composed, never modifying
-the primitive cores) and supplies only its env-specific ``distance`` / ``quantize`` /
-``set_units``.
+the primitive cores) and supplies only its env-specific ``quantize`` / ``set_units``.
 
 Cognitive-load win (echo PRIMARY metric per self.md): ~17 logic-LoC drop per adapter, and
 the NEXT environment inherits the seam instead of re-implementing it -- lowering the
@@ -17,16 +16,16 @@ the NEXT environment inherits the seam instead of re-implementing it -- lowering
 
 Contract: a ProximityModel INHERITS this base and calls ``super().__init__()`` from its own
 ``__init__`` (which seeds the empty displacement memory). The three methods below then work
-against ``self._displacement`` with no further wiring. ``distance()`` (the env spatial
-metric), ``quantize()`` (the env-coord -> Cell bridge), and ``set_units()`` stay
-env-specific and are NOT provided here -- they are exactly the parts that legitimately
-differ per environment.
+against ``self._displacement`` with no further wiring. ``quantize()`` (the env-coord ->
+Cell bridge) and ``set_units()`` stay env-specific and are NOT provided here -- they are
+exactly the parts that legitimately differ per environment. (``distance()``, the env
+spatial metric, was a third until g-315-534 retired it; see ``adapters/base.py``.)
 
 Structural conformance is preserved: the base contributes only the three displacement
-methods, so an adapter that inherits this and defines ``distance`` / ``quantize`` /
-``set_units`` still satisfies base.py's ``ProximityModel`` Protocol (a runtime_checkable
-isinstance over inherited + own methods -- PEP 544). The base defines no env identifier,
-so the leak-check invariant (constraint gate 3) holds.
+methods, so an adapter that inherits this and defines ``quantize`` / ``set_units`` still
+satisfies base.py's ``ProximityModel`` Protocol (a runtime_checkable isinstance over
+inherited + own methods -- PEP 544). The base defines no env identifier, so the
+leak-check invariant (constraint gate 3) holds.
 """
 
 from __future__ import annotations
@@ -40,8 +39,8 @@ class LearnedDisplacementModel:
     """The env-agnostic learned-displacement seam.
 
     A ProximityModel inherits this and calls ``super().__init__()`` to seed the memory,
-    then supplies its own ``distance`` / ``quantize`` / ``set_units``. The three methods
-    here are byte-identical to the per-adapter copies they replace (g-315-448 verified).
+    then supplies its own ``quantize`` / ``set_units``. The three methods here are
+    byte-identical to the per-adapter copies they replace (g-315-448 verified).
     """
 
     def __init__(self) -> None:

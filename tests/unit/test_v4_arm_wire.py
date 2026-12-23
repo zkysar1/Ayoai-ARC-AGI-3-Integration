@@ -6,8 +6,8 @@ composed into the v2 per-tick decision via ``set_v4_arm``. With the offline
 ``NoOpSynthesizer`` the world model never learns, so ``plan()`` never reaches a
 goal and ``step()`` returns the v3 fallback on EVERY frame. This test proves the
 wire is a STRICT SUPERSET of v3: the v4-enabled adapter produces the EXACT
-v3-baseline action sequence -- v4 can only ever ADD planning power (once a real
-synthesizer lands), never regress below the baseline.
+v3-baseline action sequence -- v4 can only ever ADD planning power (with a
+synthesizer that learns, see test_v4_arm_plans.py), never regress below the baseline.
 
 guard-660: green offline tests prove the wire, never a live score.
 """

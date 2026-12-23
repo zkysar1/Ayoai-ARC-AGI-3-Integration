@@ -1,14 +1,13 @@
 """Tests for the MockAyoaiServer fixture (g-315-12).
 
-These tests verify the test infrastructure itself, so the streaming-decision
-client built in g-315-04 can rely on the mock behaving correctly. The
-"simulated game loop" test in particular shows how a downstream test (real
-client + mock server) will exercise the wire surface end-to-end without
+These tests verify the test infrastructure itself, so the tests of the
+streaming client can rely on the mock behaving correctly. The "simulated game
+loop" test in particular exercises the wire surface end-to-end without
 touching the live AyoAI backend.
 
 The mock contract IS the wire contract (per integration-design.md Part 10
-follow-up): when the real client is built, it speaks to the mock the same
-way it will speak to https://{hostname}:8787/AyoStreamingUpdates.
+follow-up): the client (ayoai_streaming_client.py) speaks to the mock the same
+way it speaks to https://{hostname}:8787/AyoStreamingUpdates.
 """
 
 from __future__ import annotations

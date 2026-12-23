@@ -10,9 +10,13 @@ per-tick HandBuiltPolicy:
     SeedProvider ONCE to produce an EpisodePrior. The spine uses
     DeterministicOracleSeedProvider; g-315-134-d swaps in BitNet without
     touching this adapter.
-  - EVERY TICK, the DeterministicExecutor reads the current EpisodePrior +
-    FrameFeatures and returns an action. No LLM in the per-tick path
-    (echo/self.md Constraint 1: tiny-compute-safe).
+  - EVERY TICK, the decider that _route_episode picked at the boundary (the
+    DeterministicExecutor, a seeded HandBuiltPolicy or an explorer) reads the
+    current FrameFeatures and returns an action. An episode the policy steers
+    can open with probes (calibration, toggle), and the executor takes it over
+    when the calibration is unusable or the toggle or alignment is done. No LLM
+    in the per-tick path (echo/self.md Constraint 1: tiny-compute-safe) unless
+    the opt-in theory arm is on (design/theory-step.md).
 
 Framework-routed (echo/self.md Constraint 2): every decision still flows
 through the streaming-contract surface (ADD/UPDATE/DELETE shape preserved),
@@ -22,8 +26,8 @@ the v2 solver.
 
 Game-control RESET (frame.state in {NOT_PLAYED, GAME_OVER}) returns RESET
 locally with decided_by="client" -- identical to AyoaiStreamingClient /
-SolverV0StreamingAdapter. The solver never decides RESET; that is a game-loop
-concern.
+SolverV0StreamingAdapter. When to reset is a game-loop concern; the solver
+itself answers RESET only when it is left with no other action.
 
 Perception is SHARED with solver_v0 (solver_v0.perception.extract) -- feature
 extraction is decision-source agnostic. The adapter buffers frame history the
@@ -746,8 +750,9 @@ class SolverV2StreamingAdapter:
            EpisodePrior, and reset tick_in_episode to 0.
         2. Build FrameFeatures via the shared perception.extract() over the
            buffered history (then append the current grid to history).
-        3. Run the DeterministicExecutor over (prior, features, tick_in_episode)
-           to get a complete ExecutorDecision.
+        3. Ask the episode's current decider (an explorer, a probe, the seeded
+           HandBuiltPolicy or the DeterministicExecutor) for a decision, then
+           let the opt-in V4 and theory arms replace it.
         4. Convert the action id to GameAction; package as AyoaiDecision with
            provenance.decided_by="solver-v2".
         """

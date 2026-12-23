@@ -23,7 +23,8 @@ tick to the local solver rather than the remote AyoAI backend.
 
 Game-control RESET (when frame.state in {NOT_PLAYED, GAME_OVER}) returns
 RESET locally with decided_by="client" -- identical to AyoaiStreamingClient
-behavior. The solver never decides RESET; that is a game-loop concern.
+behavior. When to reset is a game-loop concern; the solver itself answers
+RESET only when its rules leave no other action (HandBuiltPolicy.choose).
 
 For HandBuiltPolicy to receive observe() signal (frame_changed +
 score_delta), the adapter uses a deferred-observe pattern: track the

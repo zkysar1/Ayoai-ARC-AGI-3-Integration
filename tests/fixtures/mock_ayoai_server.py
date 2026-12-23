@@ -1,9 +1,8 @@
 """Mock AyoAI Environment Server for ARC integration testing.
 
 Speaks the AyoaiV1 streaming surface that the real backend exposes at
-`https://{hostname}:8787/AyoStreamingUpdates`. Lets `ayoai_client` and the
-main.py decision loop be developed and tested without waiting for the real
-backend's ARC cold-start chain (g-315-11, Alpha).
+`https://{hostname}:8787/AyoStreamingUpdates`. Lets the streaming client and
+the main.py decision loop be developed and tested without the real backend.
 
 What the mock implements (g-315-12 scope):
 - HTTP POST endpoint at /AyoStreamingUpdates accepting JSON body
@@ -16,16 +15,15 @@ What the mock implements (g-315-12 scope):
 
 What the mock deliberately does NOT do (out of scope):
 - Decoding ADD/UPDATE/DELETE op semantics (it just receives bytes and logs)
-- Validating wire schema (the real client validates locally before send)
+- Validating wire schema (tests assert on `received_payloads` instead)
 - Streaming chunk handling (single request/response cycle is the AyoaiV1
   pattern — see integration-design.md 4)
 - Authentication (real backend checks AYOAI-API-KEY — mock accepts any
   header for testing flexibility)
 
-When g-315-04 builds the real streaming decision client, it tests against
-this mock. When Alpha closes g-315-11, the same client connects to the
-real backend with zero code changes — the mock contract IS the wire
-contract per integration-design.md.
+The streaming client (`ayoai_streaming_client.py`) is tested against this mock
+and connects to the real backend with the same code: the mock contract IS the
+wire contract per integration-design.md.
 
 Usage:
     from tests.fixtures.mock_ayoai_server import MockAyoaiServer
@@ -33,7 +31,7 @@ Usage:
     server = MockAyoaiServer()
     server.start()
     try:
-        server.add_response({"action": "ACTION1"})
+        server.add_response({"status": "success", "data": {"decision": {"action": "ACTION1"}}})
         # ...client calls server.streaming_url with POST...
         assert len(server.received_payloads) == 1
     finally:

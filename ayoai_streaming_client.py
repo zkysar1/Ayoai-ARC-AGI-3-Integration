@@ -6,12 +6,12 @@ the streaming URL captured by `open_ayoai_session` (or a `MockAyoaiServer` for
 tests), receive a decision response, parse it into a `GameAction` (+ optional
 x,y for ACTION6) with provenance metadata.
 
-Scope (g-315-17 — wire-shape conformance to integration-design.md §3):
-- The wire shape this client emits/parses is the canonical AyoaiV1 schema
-  specified in `design/integration-design.md` §3.2 (attributes) and §3.4
-  (tick-by-tick flow). It is the SAME schema the live AyoAI backend will
-  expect when the cold-start chain (g-315-11) closes, so this client +
-  `MockAyoaiServer` + live backend are wire-compatible without divergence.
+Scope:
+- Two wires. The operations wire (g-315-17) is the schema that
+  `design/integration-design.md` specifies in §3.2 (attributes) and §3.4
+  (tick-by-tick flow). With `unit_wire_scope` set, the unit wire
+  (`unit_wire.py`, g-376-201) reports each frame as `envUnitUpdates` instead;
+  it is the default of a live --use-port-client run (g-376-204).
 - ADD on game start, UPDATE per tick (with `pending_decision=true`),
   DELETE on scorecard close. `choose_action()` is the per-tick UPDATE
   caller (the original g-315-15 surface); `send_add()` and `send_delete()`
@@ -28,9 +28,8 @@ raw 3D frame instead of JSON-string, 9 missing attributes, JSON-array
 nested `data.decision.{action,...}`, no ADD/DELETE lifecycle). g-315-17
 realigns the client to the spec.
 
-OUT OF SCOPE for this module (g-315-04 outcome 2 — live recording):
-- Live game recording against a real AyoAI hostname + 8787 endpoint
-  (blocked on g-315-11 cold-start chain).
+OUT OF SCOPE for this module: recording the game. main.py's game loop does
+that, with the provenance each decision carries (`recorder.py`).
 
 Per echo/self.md "framework-routed" Integration-Goal Constraint Gate: ACTION6
 that lacks x,y from the response is a protocol error, not a fall-through to

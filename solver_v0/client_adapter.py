@@ -64,9 +64,9 @@ class LiveAdapter:
     endpoint, its argument or LIVE_ENDPOINT (guard-013 - no synthetic probes
     against networks the user did not explicitly authorize).
 
-    Real wiring lands when the ARC env client surface is finalized; this
-    stub holds the contract so the policy layer can switch sources without
-    code changes once the live path is enabled.
+    A stub: next_frame raises NotImplementedError. Live play with this solver
+    goes through SolverV0StreamingAdapter (streaming_adapter.py) in main.py's
+    game loop instead.
     """
 
     def __init__(self, endpoint: Optional[str] = None) -> None:

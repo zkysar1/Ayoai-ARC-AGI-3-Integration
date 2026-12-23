@@ -9,11 +9,12 @@ calibration probe answers it deterministically at episode start:
   issue each move-action k=2x  ->  measure cursor-centroid displacement  ->
   build a verified axis_map = {action_id -> (mean_dr, mean_dc, n, reliable)}
 
-with an `axis_blocked` flag per axis when NO action reliably moves the cursor
-along it (e.g. the cursor is pinned against a wall, the under-sampled-LEFT/RIGHT
-failure mode g-315-132-c diagnosed). The axis_map then becomes rule 4.6's
-steering basis (solver_v0/policy.py `_action_mean_displacement`), REPLACING the
-online model, and graceful-degrades to v1 when calibration is unreliable.
+with a blocked flag per axis (`AxisMap.horizontal_blocked` / `vertical_blocked`)
+when NO action reliably moves the cursor along it (e.g. the cursor is pinned
+against a wall, the under-sampled-LEFT/RIGHT failure mode g-315-132-c
+diagnosed). The axis_map then becomes rule 4.6's steering basis
+(solver_v0/policy.py `_action_mean_displacement`), REPLACING the online model,
+and graceful-degrades to v1 when calibration is unreliable.
 
 Three surfaces:
 
