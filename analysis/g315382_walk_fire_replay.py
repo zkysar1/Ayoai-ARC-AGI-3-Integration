@@ -15,7 +15,7 @@ Fidelity gate: every adapter decision must equal the recorded emitted action
 (deterministic solver, same commit); divergences are counted and reported —
 counters are only trustworthy up to the first divergence per episode.
 
-Usage: python3 g315382_walk_fire_replay.py <recording.jsonl> <on|off>
+Usage (from the repo root): python3 analysis/g315382_walk_fire_replay.py <recording.jsonl> <on|off>
 """
 from __future__ import annotations
 

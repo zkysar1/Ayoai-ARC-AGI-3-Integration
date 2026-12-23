@@ -10,7 +10,7 @@ a ``NoOpSynthesizer`` default so the whole wire is testable before the LLM lands
 (guard-660: green offline tests prove the wire, never a live score -- exactly the
 skeleton-first discipline v3 used with its refiner seam).
 
-Three pieces:
+The pieces:
 
 - ``WorldModelSynthesizer`` -- a ``runtime_checkable`` Protocol: ``synthesize(
   buffer, model) -> WorldModel``. The real implementation reads the buffered
@@ -24,6 +24,10 @@ Three pieces:
   stall-guard (an identity model that already mispredicts cannot fix anything), so
   the composition observe->buffer->synthesize_until_consistent->model->plan is
   end-to-end runnable and testable with NO LLM present.
+- The deterministic synthesizers v0 to v3 (``TableSynthesizer``,
+  ``GeneralizingSynthesizer``, ``SlotwiseModalSynthesizer``,
+  ``ContextConditionedModalSynthesizer``), which learn without an LLM;
+  ``make_world_model_synthesizer`` picks one by name.
 - ``synthesize_until_consistent`` -- the counterexample-guided (CEGIS) DRIVER: it
   loops "find the first mispredicted transition -> ask the synthesizer to rewrite
   -> verify" until the model explains EVERY buffered transition (success), a

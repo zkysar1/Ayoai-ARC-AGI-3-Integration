@@ -127,8 +127,8 @@ class SolverV2StreamingAdapter:
     # g-355-51: opt-in env-agnostic V4Arm wire (default OFF). set_v4_arm turns it
     # on; choose_action then composes V4Arm around the v2 per-tick decision. With
     # a NoOp/cold model this is a strict-superset no-op (guard-660: offline tests
-    # prove the wire, never a live score); once the LLM synthesizer + a real goal
-    # predicate land, v4 ADDS planning power with no re-wire.
+    # prove the wire, never a live score); v4 ADDS planning power once its model has
+    # learned moves that reach a state the goal predicate accepts.
     _v4_arm: "Optional[V4Arm]" = None
 
     # g-315-445: opt-in reward-state recognizer that backs set_v4_arm's
@@ -506,15 +506,16 @@ class SolverV2StreamingAdapter:
 
     @property
     def policy(self) -> Optional[HandBuiltPolicy]:
-        """The current movement episode's HandBuiltPolicy, or None when the
-        episode is click/unknown-routed (DeterministicExecutor). For test
-        inspection of routing + seed_target wiring (g-315-147)."""
+        """The latest HandBuiltPolicy: None before the first trusted episode and
+        on an explorer episode. An executor episode keeps the previous one, which
+        steers only while use_policy is True. For test inspection of routing +
+        seed_target wiring (g-315-147)."""
         return self._policy
 
     @property
     def use_policy(self) -> bool:
-        """True when the current episode is movement-routed through
-        HandBuiltPolicy (seed objective OBJECTIVE_REACH_CELL, trusted)."""
+        """True when the current episode steers through HandBuiltPolicy
+        (a trusted seed: reach_cell, toggle_at_cell, align_to_cell or avoid)."""
         return self._use_policy
 
     @property
@@ -537,15 +538,15 @@ class SolverV2StreamingAdapter:
     ) -> Optional[FrontierCoverageExplorer | StateGraphExplorer | ClickStateGraphExplorer]:
         """The current episode's explorer (FrontierCoverage / StateGraph /
         ClickStateGraph depending on route), or None when the episode is not on
-        the untrusted-movement route. For test inspection of the g-315-214
+        an explorer route. For test inspection of the g-315-214
         frontier-coverage routing + spatial-coverage wiring."""
         return self._explorer
 
     @property
     def exploring(self) -> bool:
-        """True when the current episode is routed through the frontier-coverage
-        explorer (untrusted seed, movement-class — no ACTION6, move-actions
-        present). Mutually exclusive with use_policy (g-315-214)."""
+        """True when the current episode is routed through an explorer, which
+        needs an untrusted seed; _route_episode says for which action sets.
+        Mutually exclusive with use_policy (g-315-214)."""
         return self._exploring
 
     def click_explorer_stats(self) -> Optional[dict[str, object]]:
@@ -640,11 +641,11 @@ class SolverV2StreamingAdapter:
         v2 per-tick decision (g-355-51). Pass a constructed V4Arm (offline:
         ``V4Arm(NoOpSynthesizer(), horizon=N)``); pass ``None`` to disable.
 
-        ``goal_predicate(state) -> bool`` is the caller's objective seam; the
-        default never-goal keeps a NoOp/cold model degrading to the v3 fallback
-        on every frame (strict-superset, guard-660). A real predicate + the
-        LLM-backed synthesizer (a follow-up) turn that degrade into planning
-        power without touching choose_action.
+        ``goal_predicate(state) -> bool`` is the caller's objective seam. The
+        default is the reward-state recognizer's (g-315-445): it accepts only
+        states seen at a score increase or just before one, so until the first
+        increase the arm degrades to the v3 fallback on every frame
+        (strict-superset, guard-660), as it does with a NoOp/cold model.
 
         ``history_k`` (g-355-67) sets the depth of the ``_v4_state`` history
         encoding: 0 = bare current grid (byte-identical to the pre-g-355-67
@@ -656,8 +657,8 @@ class SolverV2StreamingAdapter:
         self._v4_arm = v4_arm
         self._v4_history_k = max(0, history_k)
         # g-315-445: the reward-state recognizer IS the win-recognizer bridge
-        # (design/v4-goal-predicate-win-bridge.md §4). It remembers states seen at
-        # score INCREASES; its goal_predicate is exact-set membership. An EMPTY
+        # (design/v4-goal-predicate-win-bridge.md §4). It remembers the states at and
+        # just before a score INCREASE; its goal_predicate is exact-set membership. An EMPTY
         # recognizer's predicate matches nothing == the never-goal default == the
         # v3 fallback (strict-superset floor), so enabling the arm can only ADD
         # planning power, never regress below v2. An explicit goal_predicate arg
@@ -906,9 +907,8 @@ class SolverV2StreamingAdapter:
             self._frame_history.append(frame.frame)
 
         # 3. Per-tick decision, routed by the episode's class (Option A, fixed
-        #    at the boundary by _route_episode). Movement episodes
-        #    (OBJECTIVE_REACH_CELL, trusted seed) delegate to the seed-aware
-        #    HandBuiltPolicy directed steering; click/unknown episodes keep the
+        #    at the boundary by _route_episode, which says who gets which route):
+        #    an explorer, the seed-aware HandBuiltPolicy, or the
         #    DeterministicExecutor (proven g-315-138/139/142 click path).
         tick_in_episode = self._tick_in_episode
         decision: ExecutorDecision | PolicyDecision
@@ -918,10 +918,10 @@ class SolverV2StreamingAdapter:
             # directional commitment). Replaces the g-315-213 routing of this path
             # to the v1 HandBuiltPolicy, which collapsed to a RESET/ACTION3/ACTION1
             # loop on ls20 (insufficient coverage — no spatial visited-set).
-            # _exploring is set ONLY on the untrusted-movement branch of
+            # _exploring is set ONLY on the two explorer branches of
             # _route_episode and is mutually exclusive with _use_policy, so this
-            # branch never shadows the trusted steering or the click/unknown
-            # DeterministicExecutor routes.
+            # branch never shadows the trusted steering or the
+            # DeterministicExecutor route.
             decision = self._explorer.decide(features)
             # g-315-230: reflect the actual explorer (FrontierCoverageExplorer or
             # StateGraphExplorer) in provenance so recordings attribute correctly.
@@ -977,18 +977,16 @@ class SolverV2StreamingAdapter:
             executor_name = "DeterministicExecutor"
         self._tick_in_episode += 1
 
-        # 3.5 (g-355-51): opt-in env-agnostic V4Arm wire. With the default
-        # NoOp/cold model, plan() never reaches a goal, so step() returns the v3
-        # `decision.action` UNCHANGED (strict-superset degrade, guard-660). The
-        # (state, actions, goal) seams are exercised for real so the wire is
-        # proven end-to-end; only the LLM-backed synthesizer + a real goal
-        # predicate (a follow-up) turn the degrade into added planning power.
+        # 3.5 (g-355-51): opt-in env-agnostic V4Arm wire. With a NoOp/cold model,
+        # or before the goal predicate accepts any state, plan() never reaches a
+        # goal, so step() returns the v3 `decision.action` UNCHANGED
+        # (strict-superset degrade, guard-660).
         action_id = decision.action
         if self._v4_arm is not None:
             v4_state = self._v4_state(frame)
             # g-315-445: feed the reward recognizer BEFORE planning so its
-            # goal_predicate (the set_v4_arm default) learns states seen at score
-            # INCREASES. Same _v4_state encoding the arm plans over, so predicted
+            # goal_predicate (the set_v4_arm default) learns the states at and just before
+            # a score INCREASE. Same _v4_state encoding the arm plans over, so predicted
             # states are membership-comparable. Empty memory -> never-goal -> v3.
             if self._reward_memory is not None:
                 self._reward_memory.observe(
@@ -1170,10 +1168,11 @@ class SolverV2StreamingAdapter:
         """Select this episode's per-tick executor ONCE, by the fresh seed's
         objective (Option A, per-EPISODE routing — g-315-147).
 
-        A movement-class episode — the seed labelled OBJECTIVE_REACH_CELL on a
-        TRUSTED prior — routes every tick through a fresh HandBuiltPolicy whose
-        seed_target is the seed's goal_cell, so the offline-proven (g-315-134-c)
-        directed REACH_CELL steering finally runs in production. A fresh
+        A TRUSTED prior labelled OBJECTIVE_REACH_CELL routes every tick through a
+        fresh HandBuiltPolicy whose seed_target is the seed's goal_cell, so the
+        offline-proven (g-315-134-c) directed REACH_CELL steering runs in
+        production. align_to_cell and avoid steer the same way (g-315-202 and
+        g-315-203 below say how each differs). A fresh
         CalibrationProbe (g-315-148, Apply 2b) then calibrates the move-actions
         over the first <= budget ticks; its finalized axis_map supersedes the 2a
         online action->displacement model as rule 4.6's steering basis (and
@@ -1182,32 +1181,29 @@ class SolverV2StreamingAdapter:
         HandBuiltPolicy's documented per-episode state contract (visit_counts /
         cursor model / online axis model all reset at the boundary).
 
-        A TRUSTED toggle_at_cell with ACTION6 available joins the steering route
-        (Phase 1a, g-315-201): it navigates identically to reach_cell, and
-        _decide_via_policy issues an ACTION6 click AT the goal on arrival. A
-        trusted toggle WITHOUT ACTION6 (movement-class — Phase 3's ToggleProbe),
-        plus all click/align/avoid/unknown episodes, keep the
-        DeterministicExecutor — the proven confidence-gated goal_cell click path
-        (g-315-138/139/142). The DeterministicExecutor is NOT extended with a
-        duplicate rule 4.6 (implementation-discipline: reuse Half B, do not
-        reimplement).
+        A TRUSTED toggle_at_cell joins the steering route (Phase 1a, g-315-201):
+        it navigates identically to reach_cell, and with ACTION6 available
+        _decide_via_policy issues an ACTION6 click AT the goal on arrival. Without
+        ACTION6 a ToggleProbe (Phase 3, g-315-206) first looks for the action that
+        toggles the cell, and that one is issued on arrival.
 
-        Degrade-safe: an untrusted seed, an absent goal_cell, or any non-REACH
-        objective on a CLICK-class episode (ACTION6 available) falls through to
-        the DeterministicExecutor — byte-identical to the pre-g-315-147 behavior.
-        A MOVEMENT-class episode (no ACTION6, move-actions present) carrying such
-        a seed routes instead to the HandBuiltPolicy v1 explorer (g-315-213): the
-        DeterministicExecutor's blind ACTION1-4 round-robin OSCILLATES in place on
-        a movement game (up/down + left/right cancel), so v1 curiosity+coverage is
-        a strict improvement (guard-660: this wires the path; live score measured
-        per g-315-154).
+        Any other seed on a MOVEMENT-class episode (no ACTION6, move-actions
+        present) goes to an explorer (g-315-214): the DeterministicExecutor's blind
+        ACTION1-4 round-robin OSCILLATES in place on a movement game (up/down +
+        left/right cancel). mixed_movement extends that to episodes that offer
+        ACTION6 beside move-actions (g-315-374). On any other episode with ACTION6
+        it goes to the ClickStateGraphExplorer when the state graph is on
+        (g-315-261), and otherwise keeps the DeterministicExecutor — the proven
+        confidence-gated goal_cell click path (g-315-138/139/142). The
+        DeterministicExecutor is NOT extended with a duplicate rule 4.6
+        (implementation-discipline: reuse Half B, do not reimplement).
         """
         prior = self._episode_prior
         # Phase 1a (g-315-201): record the episode objective so _decide_via_policy
         # can fire the toggle_at_cell arrival override; None when no prior.
         self._objective = prior.objective if prior is not None else None
         # g-315-214: reset per-episode frontier-explorer route (no stale
-        # cross-episode carryover). The untrusted-movement branch below re-arms it;
+        # cross-episode carryover). The two explorer branches below re-arm it;
         # every other route leaves it cleared so the use_policy / DeterministicExecutor
         # dispatch in choose_action is reached correctly.
         self._exploring = False
@@ -1730,8 +1726,7 @@ class SolverV2StreamingAdapter:
             )
         # _episode_prior is non-None on any steering tick: choose_action guards it
         # before dispatch AND _route_episode engages the policy only with a prior
-        # present (trusted steering, OR the g-315-213 untrusted-movement explorer
-        # where seed_target is None). Assert it
+        # present (a trusted one). Assert it
         # so mypy narrows EpisodePrior|None for the executor degrade fallbacks below
         # (the align-stop and the g-315-206 toggle-arrival-with-no-toggle paths).
         assert self._episode_prior is not None
@@ -1774,8 +1769,8 @@ class SolverV2StreamingAdapter:
         # Phase 1a (g-315-201) toggle_at_cell arrival override. When steering a
         # TOGGLE objective and the cursor has arrived within NOISE_FLOOR_CELLS of
         # the goal cell on BOTH axes, replace the policy's next move with the
-        # ACTION6 click AT the goal (x=col, y=row -- matching executor.py:120 and
-        # the DeterministicExecutor toggle path) and END the directed route
+        # ACTION6 click AT the goal (x=col, y=row -- as DeterministicExecutor.execute
+        # clicks a goal cell) and END the directed route
         # (_use_policy=False, so remaining ticks fall through to the
         # DeterministicExecutor -- the toggle task is one-shot complete). Placed
         # BEFORE the _previous_policy_action assignment so the deferred-observe

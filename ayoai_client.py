@@ -12,7 +12,7 @@ Mirrors the Roblox readiness poll at SendUpdate.server.lua:130-249:
 - Same status semantics: response.status in {success, fail};
   success.data.isStreamingReady is the readiness gate
 - Same progressive log intervals: 1, 5, 10, 20, 30, 45, 60 attempts
-- Same maxAttempts cap: 90
+- A higher cap on attempts than Roblox's 90: see DEFAULT_MAX_ATTEMPTS
 
 ARC-specific bindings:
 - ayoServerKey  = ARC scorecard card_id (per-session, from /api/scorecard/open)
@@ -161,8 +161,8 @@ LOG_INTERVALS = {1, 5, 10, 20, 30, 45, 60}
 # Default env key — registered by g-315-02 with taskCount=8.
 DEFAULT_ENV_KEY = "arc-agi-3"
 
-# Cold-start resilience (g-315-509). The readiness poll below gets 90 attempts
-# with per-attempt transport handling, while the cold-start POST that PRECEDES
+# Cold-start resilience (g-315-509). The readiness poll below gets many attempts
+# (DEFAULT_MAX_ATTEMPTS), while the cold-start POST that PRECEDES
 # it — the call that actually provisions the env-server — was single-shot with
 # zero retries. Three consecutive live ls20 runs (2026-07-28, echo) aborted at
 # session-open on an identical `ReadTimeout(read timeout=10.0)`; the third came
@@ -409,8 +409,9 @@ def _initiate_cold_start(
     process for the same `card_id`, and the subsequent readiness poll
     captures the current state regardless. A 409 whose body error_code is
     env_prebake_missing is the exception (g-376-382): no server starts and none will, so it is
-    terminal. All other non-200 responses are terminal (env not registered, auth failure,
-    pre-bake missing).
+    terminal. A 504 is the gateway giving up, not Collect's answer, so the poll decides there
+    too (g-335-911), except on a batch that is not the last, where it is terminal. All other
+    non-200 responses are terminal (env not registered, auth failure).
 
     Args:
         card_id: ARC scorecard card_id (used as ayoServerKey).
@@ -432,13 +433,16 @@ def _initiate_cold_start(
 
     Returns:
         Parsed response body dict on 200 (with status, server_key,
-        instance_id, invocation_type) or None on 409 (duplicate startup —
-        no body parsing required).
+        instance_id, invocation_type), or None when there is no such body and
+        the readiness poll has to decide: 409 (duplicate startup, on any batch),
+        504, and a 200 whose body is not JSON.
 
     Raises:
         AyoaiApiError: Lambda returned 4xx other than 409, a 409 coded
-            env_prebake_missing, or 5xx, or transport failure. Terminal for the
-            caller — the env is not in a state from which polling can succeed.
+            env_prebake_missing, or 5xx other than the 504 above, or transport
+            failure; or a batch before the last got a 200 that is not "success"
+            (_send_startup_batch). Terminal for the caller — the env is not in a
+            state from which polling can succeed.
     """
     payload: dict[str, Any] = {
         "ayoServerKey": card_id,

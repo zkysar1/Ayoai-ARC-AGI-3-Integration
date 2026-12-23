@@ -5,17 +5,17 @@ via perception.extract(); the adapter abstracts WHERE the underlying frame
 comes from. Three implementations cover the offline-test surface:
 
 - LiveAdapter:           env-gated bridge to the real ARC runtime
-                         (guard-013 - construction refuses when
-                         LIVE_ENDPOINT is unset).
-- MockServerAdapter:     wraps tests/fixtures/MockAyoaiServer for
-                         HTTP-loopback determinism without a live env.
+                         (guard-013 - construction refuses without an
+                         endpoint, given or in LIVE_ENDPOINT).
+- MockServerAdapter:     yields frames the caller scripted, in order;
+                         no server and no HTTP.
 - RecordingReplayAdapter: deterministic replay over recordings/*.jsonl.
 
 All adapters yield FrameFeatures (perception.py output) so the policy
 layer remains agnostic of the frame source.
 
-Offline-testable: the LiveAdapter is constructed but never invoked unless
-LIVE_ENDPOINT is set; MockServerAdapter is exercised via the local mock;
+Offline-testable: the LiveAdapter cannot be constructed without an endpoint
+(LIVE_ENDPOINT or its argument); MockServerAdapter reads its own queue;
 RecordingReplayAdapter reads the bundled ls20 recording fixture.
 """
 
@@ -37,7 +37,7 @@ _legacy_score_warned = False
 LIVE_ENV_VAR = "LIVE_ENDPOINT"
 DEFAULT_AVAILABLE_ACTIONS = [0, 1, 2, 3, 4, 5, 6, 7]
 # Frame-history window for perception.extract() churn computation. Matches
-# SolverV0StreamingAdapter.DEFAULT_HISTORY_DEPTH (streaming_adapter.py) and the
+# DEFAULT_HISTORY_DEPTH in streaming_adapter.py and the
 # solver_v0 offline-eval convention (bundled fixtures pass ~8-frame histories).
 # g-315-116 / rb-1301: before this, RecordingReplayAdapter passed no history,
 # so every offline-eval measured perception's empty-history cold-start branch.
@@ -60,9 +60,9 @@ class ClientAdapter(Protocol):
 
 
 class LiveAdapter:
-    """Bridge to the live ARC runtime. Construction refuses when the env
-    var LIVE_ENDPOINT is unset (guard-013 - no synthetic probes against
-    networks the user did not explicitly authorize).
+    """Bridge to the live ARC runtime. Construction refuses without an
+    endpoint, its argument or LIVE_ENDPOINT (guard-013 - no synthetic probes
+    against networks the user did not explicitly authorize).
 
     Real wiring lands when the ARC env client surface is finalized; this
     stub holds the contract so the policy layer can switch sources without
@@ -92,12 +92,10 @@ class LiveAdapter:
 
 
 class MockServerAdapter:
-    """Wraps tests/fixtures/MockAyoaiServer for HTTP-loopback runs.
+    """Frames scripted by the caller, as (frame, available_actions) pairs.
 
-    The mock server is constructed by the caller (or by the
-    ``with`` block) and a scripted frame queue is supplied at construction
-    time. Each next_frame() pops one entry; when the queue is empty,
-    returns None.
+    The queue is supplied at construction time. Each next_frame() pops one
+    entry; when the queue is empty, returns None.
     """
 
     def __init__(

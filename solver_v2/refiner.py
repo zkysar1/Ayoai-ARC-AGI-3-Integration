@@ -24,10 +24,10 @@ can never score worse than the wrapped v2 seed by construction — exactly the
 guarantee ``EpisodePrior.is_trusted`` / the oracle degrade-path already give v2.
 
 Design + constraint-gate proof: ``design/v3-llm-refiner-arm.md``. The LLM refine
-step and the offline measurement harness are LABELED SEAMS (``RefinementModel``
-protocol; ``measure_aggregate`` follow-up) filled by follow-up build goals; the
-skeleton runs fully offline with ``NoOpRefinementModel`` so the WIRE is testable
-now (guard-660: green offline tests prove the wire, never a live score).
+step is a LABELED SEAM (the ``RefinementModel`` protocol): ``NoOpRefinementModel``
+is the default and ``HeuristicRefinementModel`` is opt-in. Both run offline, so the
+WIRE is testable now (guard-660: green offline tests prove the wire, never a live
+score). ``measure_aggregate`` below is the offline measurement harness.
 """
 
 from __future__ import annotations
@@ -543,9 +543,8 @@ class Refiner:
 
 
 def default_library_path() -> Path:
-    """Where the persisted skill library lives (overridable via env). Kept under
-    the repo so it is inspectable/diffable; a follow-up may relocate it under a
-    recordings/ analysis prefix once the measurement harness lands."""
+    """Where the persisted skill library lives: ``recordings/skill_library.json``
+    in the repo, or the path in SOLVER_V2_SKILL_LIBRARY."""
     return Path(
         os.environ.get(
             "SOLVER_V2_SKILL_LIBRARY",
@@ -556,8 +555,8 @@ def default_library_path() -> Path:
 
 # ── Offline measurement harness (design/v3-llm-refiner-arm.md Section 5) ──────
 #
-# Fills the labeled ``measure_aggregate`` seam. Computes BOTH the baseline (the
-# inner v2 seed alone) and the treatment (``RefinerSeedProvider(inner, library)``)
+# ``measure_aggregate`` computes BOTH the baseline (the inner v2 seed alone)
+# and the treatment (``RefinerSeedProvider(inner, library)``)
 # score on the SAME held-out episode set — so the comparison never depends on a
 # remembered baseline number — and reports ``gain = treatment - baseline``.
 #

@@ -31,7 +31,7 @@ from typing import Any, Callable
 
 def _freeze(x: Any) -> Any:
     """Recursively convert lists to tuples (replica of ``_v4_state``'s inner
-    ``_freeze`` in streaming_adapter.py:665).
+    ``_freeze`` in solver_v2/streaming_adapter.py).
 
     Produces the same hashable encoding ``_v4_state`` uses, without depending
     on adapter state.

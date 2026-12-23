@@ -1,6 +1,6 @@
 """CEGIS driver for win-condition discovery.
 
-Mirrors ``synthesize_until_consistent`` (world_model_synthesizer.py:113-154)
+Mirrors ``synthesize_until_consistent`` (primitives/world_model_synthesizer.py)
 but operates in the zero-positive-examples regime: all observed scores are 0,
 so the only counterexamples are FALSE POSITIVES (score-0 frames the predicate
 wrongly flags as goals).  Convergence narrows the hypothesis space by

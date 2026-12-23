@@ -147,9 +147,8 @@ class ClusterCommitment:
         centroid belongs to. Re-clusters the live window and returns the
         max sightings among clusters whose centroid is within cluster_radius
         of `candidate`; 0 when the committed cluster has decayed out of the
-        window (the GENUINE-vanish signal). Returns min_sightings as a
-        defensive fallback when called with no candidate (callers should
-        gate on candidate first).
+        window (the GENUINE-vanish signal). Callers gate on there being a
+        candidate first.
         """
         best = 0
         for cl in self.clusters():

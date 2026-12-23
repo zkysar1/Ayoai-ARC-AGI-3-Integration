@@ -5,7 +5,7 @@ goal-predicate synthesis seam), the ``CounterExample`` data type for CEGIS
 feedback, and two test doubles (``NoOpHypothesizer``, ``StaticHypothesizer``)
 that exercise the CEGIS driver without an LLM.
 
-Mirrors ``WorldModelSynthesizer`` (world_model_synthesizer.py:52-60): the
+Mirrors ``WorldModelSynthesizer`` (primitives/world_model_synthesizer.py): the
 SEAM is env-agnostic; the IMPLEMENTATION is domain-aware (LLM prompt,
 heuristic, etc.).
 
