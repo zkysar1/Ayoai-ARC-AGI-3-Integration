@@ -1,6 +1,6 @@
 # Ayoai ARC-AGI-3 Integration
 
-Plays ARC-AGI-3 games with agents that run on AyoAI, and plays the same games with the local solvers those agents are compared with. A run through the ARC-AGI-3 API is recorded unless you turn that off.
+Plays ARC-AGI-3 games with agents that run on AyoAI, and plays the same games with the local solvers those agents are compared with. A run with `main.py` is recorded unless you turn that off.
 
 ## Who Maintains This
 
