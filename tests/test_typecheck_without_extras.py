@@ -1,11 +1,10 @@
 """`mypy .` has to pass on a plain `uv sync`, with no optional extra installed.
 
-mypy reports a missing package only on a machine that lacks it. Checked code that
-imports a package only an extra installs therefore passes for whoever has the
-extra, and fails the required `uv run mypy .` for everyone else, unless
-pyproject.toml gives the package an ignore_missing_imports override. numpy did
-exactly that from 2026-11-06 (aa1786d): it arrives with [offline], through
-arcengine.
+mypy reports a missing package only on a machine that lacks it. When checked code
+imports one that only an extra installs, `mypy .` can pass for whoever has the
+extra and fail for everyone else, unless pyproject.toml gives the package an
+ignore_missing_imports override. numpy did exactly that from 2026-11-06
+(aa1786d): it arrives with [offline], through arcengine.
 
 This reads uv.lock, pyproject.toml and the imports. It runs no mypy and needs no
 extra, so it gives the same answer on every machine. It covers missing imports
@@ -16,6 +15,7 @@ about that shows only when mypy runs without the extra.
 from __future__ import annotations
 
 import ast
+import re
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -71,7 +71,11 @@ def files_mypy_checks(root: Path, exclude: list[str]) -> list[Path]:
         ".".join(path.relative_to(root).with_suffix("").parts): path
         for path in python_files(root)
     }
-    checked = [p for p in files.values() if p.relative_to(root).parts[0] not in exclude]
+    checked = [
+        path
+        for path in files.values()  # mypy looks for each entry anywhere in the path
+        if not any(re.search(e, path.relative_to(root).as_posix()) for e in exclude)
+    ]
     for path in checked:  # grows while it runs
         for node in _imports(path):
             names = [alias.name for alias in node.names]
@@ -99,15 +103,18 @@ def uncovered_imports(
             for p in patterns
         )
 
+    def modules(node: ast.Import | ast.ImportFrom) -> list[str]:
+        if isinstance(node, ast.ImportFrom):
+            return [str(node.module)]
+        # `import a.b` needs an override for a as well as for a.b
+        parts = [alias.name.split(".") for alias in node.names]
+        return [".".join(p[:n]) for p in parts for n in range(1, len(p) + 1)]
+
     return [
         f"{path.relative_to(root).as_posix()}:{node.lineno}: {module}"
         for path in files_mypy_checks(root, pyproject["tool"]["mypy"]["exclude"])
         for node in _imports(path)
-        for module in (
-            [alias.name for alias in node.names]
-            if isinstance(node, ast.Import)
-            else [str(node.module)]
-        )
+        for module in modules(node)
         if module.partition(".")[0] in optional and not covered(module)
     ]
 
@@ -141,8 +148,9 @@ def test_control_the_lock_file_tells_the_extras_packages_apart() -> None:
 @pytest.mark.parametrize(
     ("patterns", "missing"),
     [
-        ([], ["agent/uses.py:4: numpy.linalg", "analysis/used.py:1: numpy"]),
-        (["numpy"], ["agent/uses.py:4: numpy.linalg"]),
+        ([], ["agent/uses.py:4: numpy.linalg", "analysis/used.py:1: numpy", "analysis/used.py:1: numpy.fft"]),
+        (["numpy"], ["agent/uses.py:4: numpy.linalg", "analysis/used.py:1: numpy.fft"]),
+        (["numpy.linalg", "numpy.fft"], ["analysis/used.py:1: numpy"]),
         (["numpy.*"], []),
         (["numpy", "numpy.*"], []),
     ],
@@ -152,12 +160,14 @@ def test_control_an_import_without_an_override_is_caught(
 ) -> None:
     for name, text in {
         "agent/uses.py": "import requests\n\ndef load():\n    from numpy.linalg import norm\n    return norm\n",
-        "agent/more.py": "from analysis import used\n",
-        "analysis/used.py": "import numpy\n",  # excluded, but checked code imports it
+        "agent/tests/test_more.py": "import numpy\n",  # excluded wherever it is
+        "agent/more.py": "from analysis import step\n",
+        "analysis/step.py": "from analysis.used import x\n",
+        "analysis/used.py": "import numpy.fft\n",  # excluded, but checked code leads to it
         "analysis/probe.py": "import numpy\n",  # excluded and imported by nothing
         "tests/test_it.py": "import numpy\n",
     }.items():
-        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(text)
     override = {"module": patterns, "ignore_missing_imports": True}
     config = {"tool": {"mypy": {"exclude": ["tests", "analysis"], "overrides": [override]}}}
