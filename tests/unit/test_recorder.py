@@ -44,9 +44,9 @@ class TestRecorderInitialization:
             assert prefix in recorder.filename
 
     def test_recorder_directory_creation(self, temp_recordings_dir):
-        _ = Recorder(prefix="test")  # Create recorder to trigger directory creation
+        os.rmdir(temp_recordings_dir)  # the fixture made it
+        _ = Recorder(prefix="test")
 
-        assert os.path.exists(temp_recordings_dir)
         assert os.path.isdir(temp_recordings_dir)
 
     def test_recorder_with_empty_recordings_dir(self):
@@ -162,11 +162,6 @@ class TestRecorderTimestamps:
 @pytest.mark.unit
 class TestRecorderClassMethods:
     def test_list_recordings(self, temp_recordings_dir):
-        import glob
-
-        for f in glob.glob(os.path.join(temp_recordings_dir, "*")):
-            os.unlink(f)
-
         test_files = [
             "game1.agent.50.guid1.recording.jsonl",
             "game2.agent.25.guid2.recording.jsonl",
@@ -191,11 +186,6 @@ class TestRecorderClassMethods:
         assert any("game2.agent.25.guid2.recording.jsonl" in f for f in recordings)
 
     def test_list_recordings_empty_dir(self, temp_recordings_dir):
-        import glob
-
-        for f in glob.glob(os.path.join(temp_recordings_dir, "*.recording.jsonl")):
-            os.unlink(f)
-
         with patch.dict("os.environ", {"RECORDINGS_DIR": temp_recordings_dir}):
             recordings = Recorder.list()
         assert recordings == []

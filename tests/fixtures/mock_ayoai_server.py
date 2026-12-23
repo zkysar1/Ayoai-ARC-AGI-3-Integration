@@ -156,8 +156,12 @@ class MockAyoaiServer:
         self._server.mock_app = self  # type: ignore[attr-defined]
         # Update bound port (caller may have passed 0 for OS-assigned).
         self.port = self._server.server_address[1]
+        # stop() waits for the serving loop to look at its shutdown flag, which it does
+        # once per poll interval. The default, 0.5 s, was added to every test that uses
+        # the mock.
         self._thread = threading.Thread(
             target=self._server.serve_forever,
+            kwargs={"poll_interval": 0.01},
             name="MockAyoaiServer",
             daemon=True,
         )

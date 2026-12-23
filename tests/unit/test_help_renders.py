@@ -23,12 +23,12 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_main_help_exits_zero() -> None:
+def test_main_help_exits_zero(tmp_path: Path) -> None:
     # Runs the real entry point so the full argument parser is built and EVERY
     # help string is formatted — the exact operation a bare `%` crashes.
     proc = subprocess.run(
-        [sys.executable, "main.py", "--help"],
-        cwd=str(_REPO_ROOT),
+        [sys.executable, str(_REPO_ROOT / "main.py"), "--help"],
+        cwd=str(tmp_path),  # main.py starts a new logs.log where it runs
         capture_output=True,
         text=True,
         timeout=60,
