@@ -468,3 +468,16 @@ def test_the_gap_runs_from_the_previous_response_not_from_its_send(
         client.send_add(_frame({(1, 1): 2}))
         client.send_update(_frame({(1, 1): 3}))
     assert sleeps == [MIN_REQUEST_GAP_S]
+
+
+def test_a_client_that_is_given_no_sleep_waits_with_time_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
+    """main.py passes no retry_sleep, so a live run depends on this default.
+    Every other test that reaches the pause passes its own."""
+    sleeps: list[float] = []
+    with monkeypatch.context() as patched:
+        patched.setattr(ayoai_streaming_client.time, "monotonic", lambda: 100.0)
+        patched.setattr(ayoai_streaming_client.time, "sleep", sleeps.append)
+        client = AyoaiStreamingClient("http://session.test/AyoStreamingUpdates", CARD, api_key="", session=_Session())
+        client.send_add(_frame({(1, 1): 2}))
+        client.send_update(_frame({(1, 1): 3}))
+    assert sleeps == [MIN_REQUEST_GAP_S]

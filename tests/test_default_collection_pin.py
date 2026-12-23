@@ -85,6 +85,7 @@ filename patterns -- never which trees to expect.
 from __future__ import annotations
 
 import configparser
+import functools
 import subprocess
 import sys
 from pathlib import Path
@@ -215,6 +216,7 @@ MIN_TOTAL_NODE_IDS = 1200
 _EXPECTED_GUARD_MARKER = "[ARC-ROOT-COLLECTION-GUARD]"
 
 
+@functools.cache  # three of the tests' eight runs repeat an argv: start each one once
 def _run_collection(*argv_tail: str) -> subprocess.CompletedProcess:
     """Spawn a pytest collection with an arbitrary argv tail. Owns the shared argv.
 

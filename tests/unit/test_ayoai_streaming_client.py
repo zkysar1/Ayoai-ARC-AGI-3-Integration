@@ -404,6 +404,7 @@ def test_tick_counter_increments_per_server_call(mock_ayoai_server):
         streaming_url=mock_ayoai_server.streaming_url,
         ayo_server_key=CARD_ID,
         api_key="",
+        retry_sleep=lambda _s: None,
     ) as client:
         d1 = client.choose_action(frame)
         # RESET should NOT increment the tick (no server call)
@@ -503,6 +504,7 @@ def test_send_add_does_not_increment_tick_counter(mock_ayoai_server):
         streaming_url=mock_ayoai_server.streaming_url,
         ayo_server_key=CARD_ID,
         api_key="",
+        retry_sleep=lambda _s: None,
     ) as client:
         client.send_add(initial)
         assert client.tick == 0  # ADD does not increment
@@ -555,6 +557,7 @@ def test_simulated_game_loop_zero_random_fallbacks(mock_ayoai_server):
         ayo_server_key=CARD_ID,
         arc_game_id="ls20-test",
         api_key="",
+        retry_sleep=lambda _s: None,
     ) as client:
         # Game start: ADD
         initial = FrameData(
