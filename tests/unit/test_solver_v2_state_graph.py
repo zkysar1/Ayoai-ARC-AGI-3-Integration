@@ -210,6 +210,35 @@ def test_hud_cell_masked_after_warmup():
     assert 0 in hud, "the flipping (0,0) HUD cell must be masked after warmup"
 
 
+def test_the_mask_holds_the_lit_cells_that_keep_changing_and_is_then_fixed():
+    """Row 0 holds a counter, a cell that never changes, one that changed once, and one that
+    is background every other frame. Only the counter is masked, whatever changes later."""
+    proc = FrameProcessor()
+    for t in range(sg._HUD_WARMUP_FRAMES):
+        layer = _grid(8, 8)
+        layer[0][:4] = [1 + t % 2, 3, 3 if t == 0 else 4, 5 * (t % 2)]
+        proc.hash(_features(layer))
+    assert proc.hud_cells() == {0}
+    for t in range(3 * sg._HUD_WARMUP_FRAMES):
+        layer = _grid(8, 8)
+        layer[0][:3] = [1, 3 + t % 2, 4]
+        proc.hash(_features(layer))
+    assert proc.hud_cells() == {0}
+
+
+@pytest.mark.parametrize("over", [0, 1])
+def test_a_mask_that_would_exceed_its_cap_is_left_empty(over):
+    """A mask over more than that share of the board would make screens that differ look the same."""
+    counters = range(int(sg._HUD_MAX_FRACTION * 64) + over)
+    proc = FrameProcessor()
+    for t in range(sg._HUD_WARMUP_FRAMES):
+        layer = _grid(8, 8)
+        for i in counters:
+            layer[i // 8][i % 8] = 1 + t % 2
+        proc.hash(_features(layer))
+    assert proc.hud_cells() == (set() if over else set(counters))
+
+
 def test_hud_masking_makes_hud_only_change_hash_identical():
     """Two frames differing ONLY in the HUD counter must hash identically once
     the HUD set is frozen (HUD changes do not mint new nodes)."""
