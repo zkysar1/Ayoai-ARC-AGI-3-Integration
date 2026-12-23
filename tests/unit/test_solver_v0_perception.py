@@ -98,6 +98,23 @@ def test_churn_to_role_mapping_bands() -> None:
     assert role_hint(no_history) == {"unknown": 4}
 
 
+def test_history_frames_are_read_by_their_first_layer() -> None:
+    """A history frame can hold several layers. The first one is compared, as in the
+    current frame, not the last."""
+    features = extract([[[5]]], available_actions=[1], history=[[[[0]], [[5]]]])
+    assert features.churns == [1.0]
+
+
+def test_uneven_rows_keep_the_width_of_the_first() -> None:
+    """The first row sets the width: what a longer row holds beyond it is left out. A
+    history row may be shorter: a cell it does not hold was not observed, so it did
+    not change."""
+    assert extract([[[1], [1, 2]]], available_actions=[1]).values == [1, 1]
+
+    wide = extract([[[7] * 64]], available_actions=[1], history=[[[[7, 0, 7]]]])
+    assert wide.churns == [0.0, 1.0] + [0.0] * 62
+
+
 def test_tick56_multi_layer_event() -> None:
     """tick-56-style frames carry height=2 (two layers). The extractor
     must surface this via multi_layer=True and n_layers=2 while the

@@ -20,6 +20,8 @@ from __future__ import annotations
 from collections import Counter
 from typing import Optional
 
+import pytest
+
 import solver_v2.frontier_explorer as fe
 from solver_v0.perception import FrameFeatures
 from solver_v2.dock_classifier import (
@@ -134,6 +136,32 @@ def test_classifies_carried_piece_dock_and_cursor() -> None:
     assert abs(dock[1] - _centroid(dock_cells)[1]) < 1.0
     # Carried centroid is the value-9 (co-moving) block, NOT the dock.
     assert abs(carried[1] - _centroid(_blob(10, 10, 2, 2))[1]) < 1.5  # last tick t=4
+
+
+@pytest.mark.parametrize(
+    ("values", "cursor"),
+    [
+        # Two terrain values and one more are enough to work with.
+        pytest.param([0, 0, 0, 0, 1, 1, 1, 2], 2, id="three values"),
+        # Every value holds two cells: the two met first are the terrain.
+        pytest.param([1, 1, 2, 2, 0, 0, 3, 3], 3, id="a draw goes to the first met"),
+    ],
+)
+def test_cursor_value_on_the_smallest_boards(values: list[int], cursor: int) -> None:
+    feats = FrameFeatures(
+        palette=Counter(values),
+        available_actions=_MOVES,
+        n_layers=1,
+        height=2,
+        width=4,
+        values=values,
+        roles=["unknown"] * 8,
+        churns=[0.0] * 8,
+        multi_layer=False,
+    )
+    dc = DockClassifier()
+    dc.update(feats, (1.0, 3.0))  # the cursor stands in the last cell
+    assert dc.cursor_value == cursor
 
 
 def test_dock_cursor_target_geometry() -> None:

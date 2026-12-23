@@ -1,14 +1,15 @@
 """Unit + offline-faithful-replay tests for solver_v2/state_graph.py (g-315-230).
 
-Offline-replay FIRST (the goal's mandated order, rb-1988): replay a recorded
-ls20 frame stream into the FrameProcessor and assert the hash is deterministic,
-non-HUD structure survives and the HUD mask stays within its cap, then run the
-whole explorer over it. Those two tests need a solver-v2 recording in recordings/,
-which is gitignored: a fresh clone skips them. Then synthetic unit tests pin HUD
-masking, the state-distinguishing hash (the rb-2046 fix: same cursor cell +
-different block config => DIFFERENT node), node-revisit dedup and every
-StateGraphExplorer mechanism (Algorithm 1 selection, displacement learning,
-blocked-edge prune, score-delta replay, curtailment fallback, determinism).
+Offline-replay FIRST (the goal's mandated order, rb-1988): replay recorded frame
+streams into the FrameProcessor and assert the hash is deterministic, non-HUD
+structure survives, the HUD mask stays within its cap and a screen seen again is
+the same node, then run the whole explorer over them. The streams are the first
+moves of two games the repo holds, and of ls20 where the gitignored recordings/
+has one. Then synthetic unit tests pin HUD masking, the state-distinguishing hash
+(the rb-2046 fix: same cursor cell + different block config => DIFFERENT node),
+node-revisit dedup and every StateGraphExplorer mechanism (Algorithm 1 selection,
+displacement learning, blocked-edge prune, score-delta replay, curtailment
+fallback, determinism).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from solver_v0.perception import extract
 from solver_v2.executor import ExecutorDecision
 from solver_v2.frontier_explorer import FrontierCoverageExplorer
 from solver_v2.state_graph import FrameProcessor, StateGraphExplorer
+from tests.fixtures.recorded_games import recorded_frames
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _RECORDINGS = _REPO_ROOT / "recordings"
@@ -97,11 +99,26 @@ def _first_ls20_recording() -> Optional[Path]:
     return matches[0] if matches else None
 
 
+@pytest.fixture(params=["bp35", "cd82", "local ls20"])
+def recorded_ticks(request):
+    """A recorded stream as (frame, score, available_actions) per tick."""
+    if request.param != "local ls20":
+        frames = recorded_frames(request.param, moves=25)
+        return [(f["frame"], f["levels_completed"], f["available_actions"]) for f in frames]
+    rec = _first_ls20_recording()
+    if rec is None:
+        pytest.skip("no ls20 solver-v2 recording present")
+    ticks = _load_recording_frames(rec)
+    if len(ticks) < sg._HUD_WARMUP_FRAMES + 2:
+        pytest.skip(f"recording {rec.name} too short ({len(ticks)} ticks)")
+    return ticks
+
+
 # ---------------------------------------------------------------------------
 # Offline faithful-replay (rb-1988) — run FIRST per the goal
 # ---------------------------------------------------------------------------
-def test_offline_faithful_replay_real_ls20_stream():
-    """Replay a recorded ls20 stream into the FrameProcessor: deterministic
+def test_offline_faithful_replay_of_a_recorded_stream(recorded_ticks):
+    """Replay a recorded stream into the FrameProcessor: deterministic
     hashing, non-trivial structure survives, and HUD masking stays bounded.
 
     NOTE on dedup: an earlier draft asserted ``len(set(h1)) < len(h1)`` ("state
@@ -109,15 +126,11 @@ def test_offline_faithful_replay_real_ls20_stream():
     advances almost every tick — faithful replay of a *linear* stream
     legitimately yields all-distinct states (probed: 81/81 unique on the live
     ls20 recording). Revisit-dedup is exercised by the synthetic
-    ``test_state_revisit_selects_untested_action`` (a pinned recurring state),
-    NOT by a linear recording; asserting it here mis-tests faithful replay.
+    ``test_state_revisit_selects_untested_action`` (a pinned recurring state)
+    and by ``test_a_recorded_screen_seen_again_is_the_same_node`` below, NOT by a
+    linear recording; asserting it here mis-tests faithful replay.
     """
-    rec = _first_ls20_recording()
-    if rec is None:
-        pytest.skip("no ls20 solver-v2 recording present")
-    ticks = _load_recording_frames(rec)
-    if len(ticks) < sg._HUD_WARMUP_FRAMES + 2:
-        pytest.skip(f"recording {rec.name} too short ({len(ticks)} ticks)")
+    ticks = recorded_ticks
 
     def run() -> tuple[list[str], FrameProcessor]:
         proc = FrameProcessor()
@@ -145,25 +158,36 @@ def test_offline_faithful_replay_real_ls20_stream():
     )
 
 
-def test_offline_replay_state_graph_explorer_runs_on_real_stream():
+def test_a_recorded_screen_seen_again_is_the_same_node():
+    """cd82's first moves lead back to screens seen before. Each screen is one node,
+    and no two of them share one (the mask is empty here)."""
+    proc = FrameProcessor()
+    node_of: dict[tuple[int, ...], str] = {}
+    frames = recorded_frames("cd82", moves=40)
+    for f in frames:
+        feats = extract(f["frame"], f["available_actions"], score=f["levels_completed"])
+        node = proc.hash(feats)
+        assert node_of.setdefault(tuple(feats.values), node) == node
+    assert not proc.hud_cells(), "cells are masked now, so two screens may share a node: use another stream"
+    assert len(node_of) < len(frames), "no screen came back: the test checks nothing"
+    assert len(set(node_of.values())) == len(node_of)
+
+
+def test_offline_replay_state_graph_explorer_runs_on_real_stream(recorded_ticks):
     """The full explorer consumes a recorded stream without error, attributes
     edges, and keeps |V| bounded."""
-    rec = _first_ls20_recording()
-    if rec is None:
-        pytest.skip("no ls20 solver-v2 recording present")
-    ticks = _load_recording_frames(rec)
-    if len(ticks) < 5:
-        pytest.skip("recording too short")
-    explorer = StateGraphExplorer(_LS20_MOVES, game_class="ls20", seed=0)
+    ticks = recorded_ticks
+    moves = [a for a in ticks[0][2] if a in _LS20_MOVES] or _LS20_MOVES
+    explorer = StateGraphExplorer(moves, game_class="ls20", seed=0)
     hist: list = []
     for frame, score, actions in ticks:
         feats = extract(frame, actions, history=hist[-8:], score=score)
         decision = explorer.decide(feats)
         assert isinstance(decision, ExecutorDecision)
-        assert decision.action in _LS20_MOVES
+        assert decision.action in moves
         assert decision.x is None and decision.y is None
         hist.append(frame)
-    # Built a graph, stayed under the curtailment ceiling on an 81-tick stream.
+    # Built a graph, stayed under the curtailment ceiling on a stream of 26 to 81 ticks.
     assert explorer.node_count >= 1
     assert explorer.node_count <= sg._MAX_GRAPH_NODES
 
@@ -273,25 +297,21 @@ def test_state_revisit_selects_untested_action(monkeypatch):
     )
 
 
-def test_displacement_learning_and_blocked_edge(monkeypatch):
-    """The explorer learns per-action displacement from cursor deltas and records
-    a position-keyed wall on a no-op (guard-689 semantics)."""
-    # Scripted cursor: action 1 moves +1 row; everything else is a no-op at (2,2).
-    state = {"cursor": (2.0, 2.0)}
-    monkeypatch.setattr(sg, "detect_cursor_and_targets", lambda f: (state["cursor"], []))
+@pytest.mark.parametrize("moved", [True, False])
+def test_displacement_learning_and_blocked_edge(monkeypatch, moved):
+    """The explorer learns an action's displacement from the cursor's step, and records
+    a position-keyed wall when the cursor stays put (guard-689 semantics)."""
+    cursor = (2.0, 2.0)
+    monkeypatch.setattr(sg, "detect_cursor_and_targets", lambda f: (cursor, []))
     explorer = StateGraphExplorer(_LS20_MOVES, seed=0)
-    # tick 1: at (2,2), explorer picks some action
-    d1 = explorer.decide(_features(_scene((2, 2), hud_val=1)))
-    # simulate: if action 1 -> move down; else stay (no-op)
-    if d1.action == 1:
-        state["cursor"] = (3.0, 2.0)
-    # tick 2: observe the delta attributed to d1.action
-    explorer.decide(_features(_scene((2, 2), hud_val=1)))
-    if d1.action == 1:
-        assert 1 in explorer.effects  # learned a non-zero displacement
+    action = explorer.decide(_features(_scene((2, 2), hud_val=1))).action
+    if moved:
+        cursor = (3.0, 2.0)
+    explorer.decide(_features(_scene((2, 2), hud_val=1)))  # the step is put down to that action
+    if moved:
+        assert (explorer.effects, explorer._blocked_edges) == ({action: (1.0, 0.0)}, set())
     else:
-        # a no-op action from (2,2) becomes a position-keyed blocked edge
-        assert ((2, 2), d1.action) in explorer._blocked_edges
+        assert (explorer.effects, explorer._blocked_edges) == ({}, {((2, 2), action)})
 
 
 def test_score_delta_triggers_replay(monkeypatch):

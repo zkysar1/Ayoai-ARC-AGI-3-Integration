@@ -26,6 +26,8 @@ from __future__ import annotations
 import random
 from collections import Counter
 
+import pytest
+
 from solver_v0.perception import FrameFeatures, extract
 from solver_v0.policy import (
     PLANNER_UNREACHABLE_DECLARE_TICKS,
@@ -771,6 +773,61 @@ def test_stagnation_coverage_yields_to_reward_signal() -> None:
     assert policy.choose(features) == 1  # rule 4 (positive score-delta) wins
 
 
+# ── The three rules that read the whole history, case by case ────────────────
+
+
+def _after(*moves: tuple[int, bool, int | None]) -> HandBuiltPolicy:
+    """A policy that has made these moves: (action, frame changed, score delta)."""
+    return HandBuiltPolicy(history=[ActionOutcome(*m) for m in moves])
+
+
+@pytest.mark.parametrize(
+    ("moves", "offered", "best"),
+    [
+        pytest.param([(5, True, 1), (2, True, 0)], [1, 2], None, id="an action not on offer cannot win"),
+        # 2 scored one point in three moves, 3 one in two; the unscored move counts for neither.
+        pytest.param(
+            [(2, True, 1), (2, True, 0), (2, True, 0), (3, True, None), (3, True, 1), (3, True, 0)],
+            [2, 3], 3, id="zeros count in the mean, unscored moves do not",
+        ),
+        pytest.param([(3, True, 1), (2, True, 1)], [3, 2], 2, id="equal means go to the lowest id"),
+        pytest.param([(1, True, 1), (1, True, -1), (2, True, -1)], [1, 2], None, id="a mean of zero or less does not win"),
+    ],
+)
+def test_best_score_action_case_by_case(
+    moves: list[tuple[int, bool, int | None]], offered: list[int], best: int | None
+) -> None:
+    assert _after(*moves)._best_positive_score_delta_action(offered) == best
+
+
+@pytest.mark.parametrize(
+    ("deltas", "stagnant"),
+    [
+        pytest.param([0] * STAGNATION_WINDOW, True, id="a full window of zeros"),
+        pytest.param([0] * (STAGNATION_WINDOW - 1), False, id="one zero short of a window"),
+        pytest.param([5] + [0] * STAGNATION_WINDOW, True, id="only the last window counts"),
+        pytest.param([0] * STAGNATION_WINDOW + [1], False, id="a point on the last move"),
+        pytest.param([0] * STAGNATION_WINDOW + [-1, 0], False, id="a loss counts as movement"),
+        pytest.param([0] * STAGNATION_WINDOW + [None], True, id="an unscored move is passed over"),
+        pytest.param([0] * (STAGNATION_WINDOW - 1) + [None], False, id="an unscored move does not fill the window"),
+    ],
+)
+def test_score_stagnant_case_by_case(deltas: list[int | None], stagnant: bool) -> None:
+    assert _after(*((1, True, d) for d in deltas))._score_stagnant() is stagnant
+
+
+@pytest.mark.parametrize(
+    ("moves", "least"),
+    [
+        pytest.param([(2, True, 0), (1, True, 0)] * 4, 1, id="equal counts go to the lowest id"),
+        pytest.param([(1, False, 0)] * 5 + [(2, True, 0)] * 3, 2, id="a move that changed nothing counts too"),
+        pytest.param([(1, True, 0)] * 2 + [(2, True, 0)] + [(3, True, 0)] * 8, 2, id="moves before the window count too"),
+    ],
+)
+def test_stagnation_coverage_case_by_case(moves: list[tuple[int, bool, int | None]], least: int) -> None:
+    assert _after(*moves)._stagnation_coverage_action([2, 1], stagnant=True) == least
+
+
 # ── g-315-132: deterministic directed target-seeking (rule 4.6) ──────────────
 # Design: solver-v0-audits.md section 7.10. Tests construct FrameFeatures
 # directly (not via extract) so churn — which extract derives from history —
@@ -840,6 +897,32 @@ def test_detect_generalizes_across_palette_values() -> None:
     cursor, targets = policy._detect_cursor_and_targets(feats)
     assert cursor == (0.5, 0.5)
     assert set(targets) == {(0, 7), (7, 0), (7, 4), (7, 7)}
+
+
+@pytest.mark.parametrize(
+    ("values", "churning", "cursor"),
+    [
+        # Two terrain values and one more are enough: 2 is the cursor.
+        pytest.param([0] * 6 + [1] * 4 + [2, 2], {2}, (2.0, 2.5), id="three values"),
+        # 3 and 2 are alike in every way that counts. The value met first wins.
+        pytest.param([0] * 8 + [1] * 6 + [3, 2], {2, 3}, (3.0, 2.0), id="a draw goes to the first met"),
+    ],
+)
+def test_detect_cursor_on_the_smallest_boards(
+    values: list[int], churning: set[int], cursor: tuple[float, float]
+) -> None:
+    feats = FrameFeatures(
+        palette=Counter(values),
+        available_actions=[1, 2, 3, 4],
+        n_layers=1,
+        height=len(values) // 4,
+        width=4,
+        values=values,
+        roles=["unknown"] * len(values),
+        churns=[0.5 if v in churning else 0.0 for v in values],
+        multi_layer=False,
+    )
+    assert HandBuiltPolicy()._detect_cursor_and_targets(feats)[0] == cursor
 
 
 def test_detect_returns_none_on_degenerate_palette() -> None:
@@ -1141,6 +1224,27 @@ def test_seeded_planner_open_path_returns_straight_line_first_step() -> None:
         (45.5, 21.0), [(45.5, 41.0)], [1, 2, 3, 4], _AX4
     )
     assert result == 4  # rightward stride, the straight-line first step
+
+
+@pytest.mark.parametrize(
+    ("axis_map", "goal", "first"),
+    [
+        pytest.param(_AX4, (5, 5), 2, id="down before right"),
+        # 1 was measured and found unreliable: its edge is the reverse of 2's, and is added last.
+        pytest.param(
+            {1: (-5.0, 0.0, 3, False), 2: (5.0, 0.0, 3, True), 3: (0.0, 5.0, 3, True)},
+            (-5, 5), 1, id="an edge added last still goes by its id",
+        ),
+    ],
+)
+def test_seeded_planner_takes_the_lowest_id_of_two_equal_routes(
+    axis_map: dict[int, tuple[float, float, int, bool]], goal: tuple[int, int], first: int
+) -> None:
+    """The goal is one step down (or up) and one step right: both orders are shortest
+    routes, and the first step is the one with the lowest action id."""
+    policy = HandBuiltPolicy()
+    policy._lattice_origin = (0.0, 0.0)
+    assert policy._seeded_plan_action((0.0, 0.0), [goal], [1, 2, 3, 4], axis_map) == first
 
 
 def test_seeded_planner_routes_around_blocked_edge() -> None:

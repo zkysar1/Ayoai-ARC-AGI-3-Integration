@@ -448,7 +448,7 @@ def test_each_move_is_traced_in_the_tree_it_came_with(mock_ayoai_server: Any, ad
     unreadable = json.dumps(_tree({"nodeType": "Goal", "name": "g"}))
     served = [
         (text, "in-the-text"), (an_object, "in-the-object"), (text, "in-the-text"),
-        (other, "in-another-text"), (other, "in-another-text"), ("prose, no tree", None),
+        (other, "in-another-text"), (other, "in-another-text"), ("prose, no tree", None), ("prose, no tree", None),
         (unreadable, "Java-only"), (unreadable, "Java-only"), (text, "in-the-text"),
     ]
     for reasoning, _ in served:

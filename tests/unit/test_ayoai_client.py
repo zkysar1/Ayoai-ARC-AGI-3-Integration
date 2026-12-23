@@ -801,17 +801,6 @@ def test_status_log_records_each_attempt():
     assert "t" in info.status_log[1]
 
 
-def test_status_log_records_error_message():
-    """API_ERROR entries include the error message — diagnostic capture."""
-    session = _make_session_mock([_mock_response(200, _fail_body("env not registered"))])
-    try:
-        open_ayoai_session("card-I", api_key="k", session=session)
-    except AyoaiApiError:
-        pass
-    # The session_info isn't returned on error, but status_log is internal —
-    # the raise message embeds the same evidence.
-
-
 # ---------- the DEV lane (g-376-10-b, grant-015) ---------- #
 
 
