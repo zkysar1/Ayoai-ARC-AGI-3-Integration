@@ -141,9 +141,6 @@ class DockClassifier:
         # Per-value current centroid (latest observation) -- kept for the
         # carried-piece co-movement computation and dock_centroid() reads.
         self._cur_centroid: dict[int, tuple[float, float]] = {}
-        # Per-value current cell count -- kept for carried_value()'s
-        # comparison (the latch also tracks counts internally via observe).
-        self._cur_count: dict[int, int] = {}
 
     # ---------- per-tick update ---------- #
 
@@ -187,7 +184,6 @@ class DockClassifier:
         # is nearest the detected cursor centroid. Re-derived each tick (cheap)
         # so a re-coloring across ticks cannot strand a stale cursor value.
         self._cur_centroid = centroids
-        self._cur_count = {v: counts[v] for v in non_terrain}
         if cursor_centroid is not None and centroids:
             self._cursor_value = min(
                 centroids,

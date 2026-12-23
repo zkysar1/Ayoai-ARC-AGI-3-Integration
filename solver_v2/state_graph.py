@@ -114,8 +114,6 @@ win path is replayed (shortest) rather than re-explored."""
 
 _RHAE_MULT: int = 5
 
-_GRID_MAX: int = 63
-
 _ACTION6_ID: int = 6
 """ARC complex-action id (structs.py ACTION6). The click-class explorer emits
 ExecutorDecision(action=_ACTION6_ID, x=col, y=row) -- no move actions."""
@@ -597,7 +595,8 @@ class StateGraphExplorer:
     DISCOVERY can exhaust the frontier across the server's ~82-tick episodes
     (each below the RHAE action budget on its own).
     ``decide(features) -> ExecutorDecision`` is the same contract the streaming
-    adapter dispatches to.
+    adapter dispatches to. ``game_class`` and ``seed`` have no effect (no choice
+    here is random); they stay so that existing calls keep working.
     """
 
     def __init__(
@@ -693,9 +692,6 @@ class StateGraphExplorer:
             else None
         )
         self._node_cell: dict[str, tuple[int, int]] = {}
-        # Deterministic PRNG -- Algorithm 1's "pick uniformly at random" must be
-        # replayable / offline-testable (design section 3.4).
-        self._rng = random.Random(seed)
         # Per-action displacement model (same semantics as FCX._effects/_obs),
         # learned in-band from cursor deltas via the shared dominant_displacement.
         self._obs: dict[int, list[tuple[float, float]]] = {}
@@ -722,7 +718,6 @@ class StateGraphExplorer:
         self._prev_score: Optional[int] = None
         self._tick: int = 0
         # reward / replay
-        self._best_score: int = 0
         self._replay_queue: deque[int] = deque()
         # RHAE per-level action budget
         self._action_budget: int = _RHAE_HUMAN_BASELINE * _RHAE_MULT
@@ -746,7 +741,7 @@ class StateGraphExplorer:
         clean deferred-observe linkage.
 
         Resets (episode-local): deferred-observe linkage, tick counter, replay
-        queue, RHAE action-budget usage, the per-episode best-score reward
+        queue, RHAE action-budget usage, the previous-score reward
         baseline (ARC resets ``score`` to 0 at each episode boundary), and the
         curtailment flag + fallback explorer -- so each reused episode gets a
         FRESH FrontierCoverageExplorer if it re-curtails (the fallback's own
@@ -763,10 +758,8 @@ class StateGraphExplorer:
         the destination-novelty rank's cross-episode frontier signal), the
         ``_walk_counts`` (node, action) decision memory (g-315-381 -- the
         walk-seam diversification signal; resetting it would re-freeze every
-        episode onto the same frontier route), the cumulative ``_curtail_log``
-        diagnostic, and the PRNG stream (continuing the sequence keeps
-        exploration diverse rather than replaying the same random choices
-        each episode).
+        episode onto the same frontier route), and the cumulative
+        ``_curtail_log`` diagnostic.
         """
         self._prev_hash = None
         self._prev_action = None
@@ -776,7 +769,6 @@ class StateGraphExplorer:
         self._tick = 0
         self._replay_queue.clear()
         self._actions_used = 0
-        self._best_score = 0
         # Episode-varying rotation (g-315-386): the per-episode dedup set
         # resets so the NEXT episode re-counts each node once; the
         # _node_episode_seen counters PERSIST (they ARE the episode-varying
@@ -1206,7 +1198,6 @@ class StateGraphExplorer:
         # 3. Reward: a score increase = a discovered winning transition. BFS the
         #    shortest path to this node and queue it for replay (design 2.5).
         if self._prev_score is not None and score > self._prev_score:
-            self._best_score = max(self._best_score, score)
             path = self._shortest_path_actions(cur_hash)
             if path:
                 self._replay_queue = deque(path)
@@ -1293,6 +1284,8 @@ class ClickStateGraphExplorer:
     decided_by="solver-v2", reward read from FrameData.score; (3) generalization-
     preserving -- the live/inert split is DISCOVERED via no-op dedup, never a
     hardcoded ft09/lp85 cell; the coverage sweep adapts to any grid size.
+
+    ``game_class`` has no effect; it stays so that existing calls keep working.
     """
 
     def __init__(
@@ -1308,7 +1301,6 @@ class ClickStateGraphExplorer:
         effect_salience_priority: bool = False,
         action_value_store: bool = False,
     ) -> None:
-        self._game_class = game_class
         # g-315-268: winner Algorithm 1 (arxiv 2512.24156) frontier-navigation
         # toggle. OFF (default) = byte-identical pre-g-315-268 behaviour (the
         # current-state-greedy live-control search + golden-ratio discovery). ON =
@@ -1382,7 +1374,7 @@ class ClickStateGraphExplorer:
         )
         self._graph: dict[str, _Node] = {}
         # Deterministic PRNG -- live-control choice must be replayable/offline-
-        # testable (mirrors StateGraphExplorer seed contract).
+        # testable.
         self._rng = random.Random(seed)
         # Candidate-cell coverage sweep cursor (golden-ratio permutation index).
         self._click_index: int = 0
@@ -1413,7 +1405,6 @@ class ClickStateGraphExplorer:
         self._prev_score: Optional[int] = None
         self._tick: int = 0
         # Reward / replay (cell-index actions).
-        self._best_score: int = 0
         self._replay_queue: deque[int] = deque()
         self._action_budget: int = _RHAE_HUMAN_BASELINE * _RHAE_MULT
         self._actions_used: int = 0
@@ -1477,7 +1468,6 @@ class ClickStateGraphExplorer:
         self._tick = 0
         self._replay_queue.clear()
         self._actions_used = 0
-        self._best_score = 0
         self._curtailed = False
         # Fixation guard is episode-local: a fresh episode re-discovers its own
         # run/cooldown state (g-315-263).
@@ -1910,7 +1900,6 @@ class ClickStateGraphExplorer:
         # 3. Reward: a score increase is a discovered winning transition. BFS the
         #    shortest cell-click path to here and queue it for replay (RHAE).
         if self._prev_score is not None and score > self._prev_score:
-            self._best_score = max(self._best_score, score)
             # Reward-confirmed cross-episode win-config lock (g-315-266): the
             # transition INTO cur_hash scored, so cur_hash is a reward-confirmed
             # target config. Lock it (persists across episodes via the persistent

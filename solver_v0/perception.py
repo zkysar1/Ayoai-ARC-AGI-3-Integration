@@ -165,7 +165,6 @@ class FrameFeatures:
 # the ls20-class tree node (high-churn = mobile actor, zero = static anchor).
 # A narrow rare-event band sits between for cells that flip occasionally.
 _MOBILE_THRESHOLD = 0.5
-_RARE_LOWER = 1e-9  # strictly > 0
 
 
 def _classify_role(churn: float, has_history: bool) -> str:

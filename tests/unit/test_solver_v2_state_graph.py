@@ -401,7 +401,6 @@ def test_reset_episode_preserves_graph_resets_transient() -> None:
     assert graph_before >= 1
     # Dirty the transient fields so the reset is observable.
     assert explorer._tick > 0
-    explorer._best_score = 7
     explorer._replay_queue.append(1)
     explorer._actions_used = 3
     # Dirty curtailment state: a prior episode that curtailed must NOT leak a
@@ -420,7 +419,6 @@ def test_reset_episode_preserves_graph_resets_transient() -> None:
     assert explorer._prev_hash is None
     assert explorer._prev_action is None
     assert explorer._prev_cursor is None
-    assert explorer._best_score == 0
     # Curtailment reset so the reused episode re-attempts graph-driven
     # exploration; a fresh fallback is built only if it re-curtails.
     assert explorer._curtailed is False

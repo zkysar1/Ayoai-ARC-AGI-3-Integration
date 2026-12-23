@@ -1605,11 +1605,3 @@ def invalid_action_rate(actions: List[int], available: List[int]) -> float:
     allowed = set(available)
     invalid = sum(1 for a in actions if a not in allowed and a != ACTION_RESET)
     return invalid / len(actions)
-
-
-def _build_default_policy(
-    history: Optional[List[ActionOutcome]] = None,
-) -> HandBuiltPolicy:
-    """Construct a HandBuiltPolicy with optional pre-seeded history.
-    Exposed for tests and simulation entry-points."""
-    return HandBuiltPolicy(history=list(history or []))
