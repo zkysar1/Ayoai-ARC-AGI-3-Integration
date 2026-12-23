@@ -88,7 +88,7 @@ class _UntrustedClickSeed:
 
 def _make_adapter() -> SolverV2StreamingAdapter:
     """Adapter flag-ON with the REAL ClickPriorEngine and the DEFAULT executor
-    (an INJECTED executor would bypass the engine — see streaming_adapter L273)."""
+    (an INJECTED executor would bypass the engine — see the adapter's __init__)."""
     return SolverV2StreamingAdapter(
         arc_game_id="ft09-test",
         seed_provider=_UntrustedClickSeed(),

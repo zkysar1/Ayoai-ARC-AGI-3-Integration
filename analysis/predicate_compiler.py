@@ -7,7 +7,7 @@ is used anywhere in this module.
 ``to_state_predicate`` composes the compiled predicate with an injected
 ``extractor: Callable[[Any], CCSignature]`` to produce a
 ``Callable[[Any], bool]`` -- matching the ``goal_predicate`` parameter of
-``V4Arm`` (streaming_adapter.py:603-607).
+``SolverV2StreamingAdapter.set_v4_arm``.
 
 Part of the win-condition-discovery pipeline (Increment II).
 
@@ -131,8 +131,8 @@ def _bboxes_4_adjacent(
     """Test whether two bboxes are 4-adjacent at the bounding-box level.
 
     Design-spec deviation: the design (section 3.3) assumes cell-level
-    4-connected boundary sharing, but ``_components``
-    (state_graph.py:376-393) returns ``(r0, c0, r1, c1)`` inclusive
+    4-connected boundary sharing, but ``FrameProcessor._components``
+    (solver_v2/state_graph.py) returns ``(r0, c0, r1, c1)`` inclusive
     bboxes, not cell sets.  We approximate by expanding one bbox by 1
     in all four cardinal directions and testing intersection with the
     other.  This may over-count compared to cell-level adjacency.
@@ -247,7 +247,7 @@ def to_state_predicate(
     """Compose a CCSignature predicate with a State -> CCSignature extractor.
 
     Returns ``Callable[[Any], bool]`` -- matching the ``goal_predicate``
-    parameter of ``V4Arm`` (streaming_adapter.py:603-607).  The
+    parameter of ``SolverV2StreamingAdapter.set_v4_arm``.  The
     ``extractor`` is INJECTED: the ARC-specific State -> CCSignature
     conversion is Increment V scope; this function wires the composition
     seam so that the compiled predicate can serve as V4Arm's

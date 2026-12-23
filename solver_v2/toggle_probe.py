@@ -6,9 +6,8 @@ chain (g-315-201/202/203) routes a TRUSTED toggle_at_cell through the
 HandBuiltPolicy and, on arrival at goal_cell, issues an ACTION6 click to act on
 the cell. But a MOVEMENT-class toggle game has no ACTION6 (its action set is
 RESET + simple moves): there is no obvious "act here" action, so g-315-201 fell
-the no-ACTION6 toggle straight through to the DeterministicExecutor (the
-`toggle_at_cell arrival without ACTION6` warning in streaming_adapter
-_route_episode). This probe fills that gap: it DISCOVERS which non-movement
+the no-ACTION6 toggle straight through to the DeterministicExecutor.
+This probe fills that gap: it DISCOVERS which non-movement
 action toggles the cell under the cursor, so the steering route can issue that
 discovered action on arrival instead of ACTION6.
 

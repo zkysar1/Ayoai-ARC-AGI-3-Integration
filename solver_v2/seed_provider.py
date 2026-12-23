@@ -14,10 +14,10 @@ the real v2 brain:
     the salient cell instead of the (0,0) corner — still fully deterministic
     and offline-reproducible. Lets the whole v2 pipeline run + be tested
     offline in-process exactly like solver_v0's --use-solver-v0.
-  - BitNetSeedProvider (g-315-134-d, NOT in this spine): a once-per-episode
-    BitNet/LLM pass producing the SAME EpisodePrior shape. Because the
-    interface is fixed here, that swap touches only the provider — the
-    adapter, executor, and episode model are unchanged.
+  - BitNetSeedProvider (this file, g-315-134-d): a once-per-episode
+    BitNet/LLM pass on the AyoAI side producing the SAME EpisodePrior shape.
+    Because the interface is fixed here, swapping one for the other touches
+    only the provider — the adapter, executor, and episode model are unchanged.
 
 guard-660 caveat: "oracle" names the role (a stand-in that hands the executor
 a ready-made plan), NOT an omniscient solver. The stub's plan is a sensible

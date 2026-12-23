@@ -62,7 +62,7 @@ Part 11 §11.6.
 ## Test surface
 
 Seven offline contract tests defined in Part 11 §11.5. Run with
-`uv run pytest tests/` from this repo. No live ARC backend, no live AyoAI
+`uv run python -m pytest tests/` from this repo. No live ARC backend, no live AyoAI
 server — replay corpus in `recordings/*.recording.jsonl` is the ground
 truth for tests 2-3 / 7.
 

@@ -50,8 +50,9 @@ KNOWN AND DELIBERATE EXCEPTION TO "ENV-AGNOSTIC" ABOVE -- read this before
 re-deriving it (g-315-535, 2026-08-08, zeta). The two claims above --
 "knows nothing about ARC grids" and "the core never computes geometry" --
 are NOT true of the DISTANCE METRIC. This module hardcodes 2D-grid
-Manhattan at FIVE sites (lines ~125, ~172, ~192, ~231, ~240), and the
-sibling core primitives/cluster_commitment.py does the same at two more.
+Manhattan at FIVE sites (one in is_target_exhausted, two each in plan_route
+and steer), and the sibling core primitives/cluster_commitment.py does the
+same at two more.
 That is a real violation of gate 3 of the env-agnostic-primitive-interface
 contract ("params carry NO env literals").
 

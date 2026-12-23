@@ -25,8 +25,8 @@ ENV-AGNOSTIC: states, actions, and the fallback are OPAQUE values; the synthesiz
 goal predicate, and action set are INJECTED. The arm carries NO env constants and NO
 game-model assumption (rb-4569) -- it is the shared per-frame control flow EVERY
 environment's solver calls, so it belongs in ``primitives/``, not inlined per
-adapter. The still-infra-gated remainder is only the LLM-backed ``synthesize()`` body
-(the ``WorldModelSynthesizer`` seam) + live play (rb-4557 / rb-4576).
+adapter. Not built: an LLM-backed ``synthesize()`` body for the
+``WorldModelSynthesizer`` seam (rb-4557 / rb-4576).
 """
 
 from __future__ import annotations
@@ -51,10 +51,10 @@ Action = Hashable
 class V4Arm:
     """Stateful per-frame v4 decision stepper. See module docstring for the loop.
 
-    Construct once per episode with the injected ``synthesizer`` (``NoOpSynthesizer``
-    offline; the LLM-backed CEGIS synthesizer once it lands) and the planning bounds.
-    Call ``step`` once per observed frame. ``buffer`` and ``model`` are exposed
-    read-mostly for inspection (tests, and the future adapter that persists them).
+    Construct with the injected ``synthesizer`` (``make_world_model_synthesizer`` picks
+    a deterministic one by name) and the planning bounds. ``main.py`` builds one per run,
+    so what it learned carries over between attempts. Call ``step`` once per observed
+    frame. ``buffer`` and ``model`` are exposed read-mostly, for tests and analysis.
     """
 
     def __init__(

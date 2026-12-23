@@ -1,10 +1,10 @@
 """primitives/reward_state_recognizer.py -- env-AGNOSTIC reward-state memory + goal_predicate.
 
 The v4 synthesized-model arm plans over PREDICTED grid states (design/v4-synthesized-
-world-model.md), but ``set_v4_arm``'s ``goal_predicate`` defaults to ``lambda _s: False``
-(never-goal) -- so the deterministic planner has NO objective and degrades to v2 on every
-frame (design/v4-goal-predicate-win-bridge.md §Why). The bridge the planner needs is a
-win-RECOGNIZER ``(state) -> bool``. This is its minimal-viable form (that design's §4):
+world-model.md). With a never-goal predicate (``lambda _s: False``) the planner has NO
+objective and degrades to v2 on every frame (design/v4-goal-predicate-win-bridge.md §Why).
+The bridge it needs is a win-RECOGNIZER ``(state) -> bool``. This is its minimal-viable
+form (that design's §4), and the default goal of ``set_v4_arm``:
 
     observe(state, reward) stream --> {states seen when reward INCREASED} --> goal_predicate
 

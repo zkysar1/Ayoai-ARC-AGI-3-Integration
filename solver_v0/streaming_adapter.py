@@ -13,7 +13,7 @@ Architectural niche:
 - SolverV0StreamingAdapter (this file): solver_v0 decides locally; same
   surface as AyoaiStreamingClient so main.py's game loop is decision-source
   agnostic. Wired in via main.py --use-solver-v0 flag at the
-  streaming_client instantiation site (main.py:446).
+  streaming_client instantiation site.
 - RecordingReplayAdapter (client_adapter.py): offline replay; different
   surface (next_frame() returns FrameFeatures).
 

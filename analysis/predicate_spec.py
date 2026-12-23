@@ -9,8 +9,8 @@ Part of the win-condition-discovery pipeline (Increment II).
 
 Architectural boundary: this module is STANDALONE.  It does NOT import from
 solver_v2, solver_v0, or structs.  The ``CCSignature`` mirrors the shape
-returned by ``FrameProcessor._components`` (solver_v2/state_graph.py:376-393)
-and the keys of ``_CONFIG_PRIORS`` (state_graph.py:283-287) so that the real
+returned by ``FrameProcessor._components`` (solver_v2/state_graph.py)
+and the keys of ``_CONFIG_PRIORS`` (same file) so that the real
 State -> CCSignature extractor (Increment V) can populate it cleanly.
 """
 
@@ -30,7 +30,7 @@ class Component:
     """One connected component's structural identity.
 
     Fields mirror the tuple shape returned by
-    ``FrameProcessor._components`` (state_graph.py:376-393):
+    ``FrameProcessor._components``:
     ``(palette_value, size, bbox)``.
 
     ``palette`` is OPAQUE -- equality-compared only, never matched to a
@@ -53,7 +53,7 @@ class CCSignature:
 
     components: tuple[Component, ...]
     priors: Mapping[str, float]
-    # keys from _CONFIG_PRIORS (state_graph.py:283-287):
+    # keys from _CONFIG_PRIORS (solver_v2/state_graph.py):
     # "orderedness", "compression", "symmetry"
 
 
@@ -64,7 +64,7 @@ class CCSignature:
 # Valid comparison operators for numeric constraints.
 VALID_OPS: frozenset[str] = frozenset({"<=", "<", ">=", ">", "==", "!="})
 
-# Valid prior names (from _CONFIG_PRIORS keys at state_graph.py:283-287).
+# Valid prior names (the keys of _CONFIG_PRIORS in solver_v2/state_graph.py).
 VALID_PRIORS: frozenset[str] = frozenset(
     {"orderedness", "compression", "symmetry"}
 )
@@ -121,7 +121,7 @@ class AdjacencyConstraint:
     Design-spec deviation (bbox-level adjacency): the design
     (win-condition-discovery.md section 3.3) specifies adjacency as
     "sharing a 4-connected boundary CELL", but the real
-    ``_components`` (state_graph.py:376-393) returns ``(r0, c0, r1, c1)``
+    ``_components`` (solver_v2/state_graph.py) returns ``(r0, c0, r1, c1)``
     inclusive bounding boxes, not cell sets.  Adjacency is therefore
     evaluated at the bbox level: two components are "4-adjacent" if
     expanding one bbox by 1 in all four cardinal directions produces an

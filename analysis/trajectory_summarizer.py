@@ -35,7 +35,7 @@ Size rule for multi-attempt recordings (g-376-32):
 API deviation from design spec:
   The design references ``FrameProcessor.hash_frame()`` as the public
   hashing method.  The real API is ``FrameProcessor.hash(features)``
-  (at solver_v2/state_graph.py:425).  This module calls the real API.
+  (in solver_v2/state_graph.py).  This module calls the real API.
 """
 
 from __future__ import annotations
@@ -209,7 +209,7 @@ def summarize_episode(
 
     Replays each frame through the processor to extract CC signatures
     and config priors.  The processor's HUD mask evolves across frames
-    (behavioural warmup at state_graph.py:349-369).
+    (the behavioural warmup in ``FrameProcessor._update_change_rates``).
 
     Args:
         frames: Ordered list of FrameData for one episode (between

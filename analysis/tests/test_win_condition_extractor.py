@@ -78,15 +78,15 @@ def _framed(grid: tuple[tuple[int, ...], ...]) -> tuple:
 
     ``_v4_state`` (history_k=0) returns ``_freeze(frame.frame)`` and
     ``frame.frame`` is a 3D layered grid ``[layers][rows][cols]``
-    (solver_v0/perception.py:189).  The extractor's real input contract is
+    (see ``perception.extract``).  The extractor's real input contract is
     THIS shape; a bare 2D grid would mis-parse #layers as the height.
     """
     return (grid,)
 
 
 def _v4_freeze(x: object) -> object:
-    """Replica of ``StreamingAdapter._v4_state``'s inner ``_freeze``
-    (streaming_adapter.py:665) -- recursively converts lists to tuples.
+    """Replica of ``SolverV2StreamingAdapter._v4_state``'s inner ``_freeze``
+    (solver_v2/streaming_adapter.py) -- recursively converts lists to tuples.
 
     Used by the real-shape regression tests to build a state from a
     hand-authored 3D layered frame EXACTLY as the live ``_v4_state``

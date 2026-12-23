@@ -342,7 +342,7 @@ def test_untrusted_toggle_falls_to_deterministic() -> None:
 def test_toggle_arrival_fires_action6_with_coords(monkeypatch) -> None:
     # On arrival (cursor within NOISE_FLOOR_CELLS of the goal on BOTH axes), the
     # policy's move is overridden with ACTION6 AT the goal cell: x=col, y=row
-    # (matching executor.py:120). After the click, _use_policy is False so the
+    # (as DeterministicExecutor.execute clicks it). After the click, _use_policy is False so the
     # one-shot toggle completes and remaining ticks fall through to the executor.
     goal = (2, 5)  # (row, col)
     seed = _ScriptedSeedProvider(

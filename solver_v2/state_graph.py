@@ -1093,9 +1093,8 @@ class StateGraphExplorer:
         to any untested action here; else fall back to the least-committed move."""
         ranked_untested = self._salience_order(node, cell)
         if ranked_untested:
-            # Top salience band: all actions sharing the most-salient rank, picked
-            # uniformly at random (seeded). p widens implicitly because ties at
-            # inf (unknown) come first, then descending magnitude.
+            # The most salient one. _salience_order has settled the ties, so the
+            # pick is the same on every run.
             return ranked_untested[0]
         routed = self._route_to_frontier(node.state_hash)
         if routed is not None:

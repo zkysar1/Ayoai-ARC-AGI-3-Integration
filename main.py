@@ -1235,10 +1235,8 @@ def _play(server_stop: RunServerStop) -> int:
         if not 0.0 <= theory_win_share <= 1.0:
             parser.error("ARC_THEORY_WIN_TEST_SHARE must be a number from 0 to 1")
 
-    # g-376-10-b: the theory arm's memory regime (design §12). cold (the default) reads
-    # and stores nothing. warm stores each admitted theory in AyoAI memory through the
-    # session and offers the game's stored theories to the admission checks at each
-    # level start. Only the theory arm uses memory, so warm without it is refused.
+    # The theory arm (design/theory-step.md) needs a player on this side to fall back on,
+    # so it is refused when the vessel decides.
     theory_arm_on = os.environ.get("SOLVER_V2_THEORY_ARM", "").strip().lower() in (
         "1",
         "true",
@@ -1262,8 +1260,8 @@ def _play(server_stop: RunServerStop) -> int:
     startup_env_config: dict[str, Any] | None = None
     startup_required_characters: tuple[str, ...] | None = None
     unit_wire_scope: str | None = None
-    # g-376-204: the unit wire is the DEV lane's default for a run that can use it; the escapes decide
-    # on either lane. main.py's own checks below still refuse a flag the run cannot honor.
+    # g-376-204: the unit wire is the default, on either lane, for a run that can use it; the flags
+    # decide when passed. main.py's own checks below still refuse a flag the run cannot honor.
     args.startup_units, args.unit_updates = unit_wire_flags(
         args.startup_units,
         args.unit_updates,
@@ -1409,9 +1407,7 @@ def _play(server_stop: RunServerStop) -> int:
     #
     # g-315-15: --mock-url skips this live session-open and routes the
     # streaming client at the supplied URL instead. The wire contract is
-    # identical (the mock IS the contract); this is how outcomes 1+3 of
-    # g-315-04 can be exercised end-to-end before g-315-11 (cold-start
-    # chain) lands.
+    # identical (the mock IS the contract).
     ayoai_session: AyoaiSessionInfo | None = None
     env_key = os.getenv("AYOAI_ENV_KEY", "arc-agi-3")
     streaming_url: str | None = None
@@ -1446,7 +1442,7 @@ def _play(server_stop: RunServerStop) -> int:
         # session (was offline oracle-only under g-315-134-a). Opening the
         # Env-Server session lets the per-episode BitNet seed (alpha's
         # /ArcEpisodeSeed, g-315-156) replace the in-process oracle —
-        # ayoai_session.ayoai_hostname builds the seed endpoint at the
+        # ayoai_session.streaming_url gives the seed endpoint its host at the
         # adapter-construction site below. Per-tick decisions still run locally
         # in the v2 pipeline (tiny-compute-safe, echo/self.md Constraint 1), but
         # the seed now flows through the AyoAI server (Constraint 2). On
@@ -1548,7 +1544,6 @@ def _play(server_stop: RunServerStop) -> int:
     # g-315-115: when --use-solver-v0 is set, swap in SolverV0StreamingAdapter
     # at this site so run_game_loop() targets the local solver via the
     # same per-tick contract.
-    # Replaces the choose_random_action() stub at the call site below.
     # AYOAI_API_KEY may be empty for mock mode (the mock ignores the header).
     # arc_game_id passes args.game so each unit's `arc_game_id` attribute
     # carries the canonical value (integration-design.md §3.2).
@@ -1729,7 +1724,7 @@ def _play(server_stop: RunServerStop) -> int:
 
             # g-315-500: opt-in synthesizer selector. Default "v0" = the
             # TableSynthesizer memorize-floor -- byte-identical to the prior
-            # hardcode, so the SOLVER_V2_V4_ARM strict-superset floor (L1019-1024)
+            # hardcode, so the SOLVER_V2_V4_ARM strict-superset floor
             # still holds when the arm is enabled with the default synth. g-315-499
             # found production pinned to v0; "v2" (SlotwiseModalSynthesizer) is the
             # deploy win -- CONTEXT-FREE, +37% over the floor at 1-step, and it holds
@@ -1861,9 +1856,8 @@ def _play(server_stop: RunServerStop) -> int:
     # Setup recorder if requested. Prefix encodes game.solver.level so
     # recordings are self-describing — matches recorder.get_prefix
     # docstring (game.solver.level.guid.recording.jsonl). g-315-44 cutover
-    # from 2-segment {game}.{mock|ayoai} to 3-segment form; CLI args
-    # --solver-name and --level default-derive from --mock-url + "0" to
-    # preserve existing call sites that pass only --game / --mock-url.
+    # from 2-segment {game}.{mock|ayoai} to 3-segment form; --solver-name
+    # defaults to the decider's name and --level to "0".
     recorder = None
     if args.record:
         solver_name = args.solver_name or (
@@ -1970,7 +1964,7 @@ def _play(server_stop: RunServerStop) -> int:
     # recording_path to analysis/aevs_efficiency_metrics.extract_run_metrics for
     # post-hoc coverage extraction (the LIVE recording is the closed-loop source,
     # rb-2454 — NOT offline replay). Additive + decision-source-agnostic; emitted
-    # unconditionally (recording_path is null when --record was not passed).
+    # unconditionally (recording_path is null under --no-record).
     logger.info(
         "[ARC-METRICS] "
         + json.dumps(
@@ -2019,10 +2013,10 @@ def _play(server_stop: RunServerStop) -> int:
 def main() -> int:
     """Run one ARC game session. Returns a process exit code (see EXIT_* above).
 
-    Every early return is a FAILURE path and returns a non-zero code; the
-    successful path falls through to `return EXIT_OK` at the end. Note that
-    "successful" means the game loop ran to completion — a score of 0 is a
-    legitimate 0-exit outcome, since losing is not an error.
+    Every early return is a FAILURE path and returns a non-zero code; a run that
+    played returns the code run_episodes reports. EXIT_OK there means the game
+    loop ran to completion — a score of 0 is a legitimate 0-exit outcome, since
+    losing is not an error.
 
     However the play ends, the AyoAI server it opened is stopped (g-376-39).
     """

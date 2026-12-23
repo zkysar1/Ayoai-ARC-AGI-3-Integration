@@ -442,9 +442,10 @@ class HandBuiltPolicy:
     def choose(self, features: FrameFeatures) -> int:
         """Select the next action id given current frame features.
 
-        Returns 0 (RESET) when every candidate is dropped by signature
-        filters or by the per-action rate / noop gates. Otherwise
-        returns the highest-priority candidate per the rules above.
+        Returns 0 (RESET) when the signature filters, the no-op gate and the
+        ACTION4 rate limit leave no candidate (the gate alone never empties
+        the set, g-315-131). Otherwise returns the highest-priority candidate
+        per the rules above.
         """
         # Stash the palette signature for observe() to attribute the next
         # action against. Hashable: ``sorted(palette.items())`` produces a
@@ -797,7 +798,7 @@ class HandBuiltPolicy:
 
         Generalizes the former ACTION2-only suppressor (g-315-107) to any
         action id, so a stuck no-op loop on ANY action -- notably the ACTION3
-        default that choose() rule 4 would otherwise re-issue forever --
+        default that choose() rule 5 would otherwise re-issue forever --
         self-suppresses after THRESHOLD consecutive no-ops instead of wasting
         unbounded actions. The THRESHOLD>=2 gate avoids over-suppressing on a
         single no-op (one no-op may be context, not a dead action; guard-487)."""

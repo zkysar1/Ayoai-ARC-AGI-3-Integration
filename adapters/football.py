@@ -191,9 +191,8 @@ def _euclid(a: Coord, b: Coord) -> float:
 def _point_segment_distance(p: Coord, a: Coord, b: Coord) -> float:
     """Shortest distance from point ``p`` to segment ``a``-``b``.
 
-    Used to decide whether an opponent sits IN a passing lane (not merely near
-    one of its endpoints), and to weight the pressure metric by how directly an
-    opponent blocks the line rather than by raw proximity to either player.
+    Used to decide whether an opponent sits IN a passing lane, not merely near
+    one of its endpoints.
     """
     ax, ay = a
     bx, by = b

@@ -60,8 +60,9 @@ class ExecutorDecision:
 class DeterministicExecutor:
     """Cycle through the episode prior's plan, one legal step per tick.
 
-    Stateless: the caller passes tick_in_episode (0-based, reset to 0 at each
-    episode boundary), so the executor itself holds no per-episode state.
+    Holds no per-episode state: the caller passes tick_in_episode (0-based,
+    reset to 0 at each episode boundary). The opt-in target sweep and sweep
+    escape below do keep state, across the episodes of one game session.
 
     Optional ``click_prior`` (g-315-367): a ClickPriorEngine consulted ONLY on
     the untrusted-click explore branch — the seed-labelled goal_cell and the

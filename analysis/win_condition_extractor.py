@@ -1,7 +1,7 @@
 """Win-condition extractor -- bridges V4Arm's frozen-grid state to CCSignature.
 
 Increment V's OFFLINE half: converts the hashable state encoding produced by
-``StreamingAdapter._v4_state`` (solver_v2/streaming_adapter.py:647) into the
+``SolverV2StreamingAdapter._v4_state`` (solver_v2/streaming_adapter.py) into the
 ``CCSignature`` that the predicate DSL (Increment II) operates on, then
 composes the full offline synthesis pipeline (Increments I--IV) into a single
 ``synthesize_goal_predicate`` entry point.
@@ -20,8 +20,9 @@ Architecture:
   - Deterministic, offline, no network, no ``eval``/``exec``, no
     ``anthropic``/``openai``/``requests``/``httpx``/``random`` imports.
 
-This is increment V's offline half; the live A/B (wiring the synthesized
-predicate into ``set_v4_arm``) is a follow-on.
+This is increment V's offline half. The live half is main.py's: with
+``SOLVER_V2_V4_ARM`` and ``SOLVER_V2_V4_EXPLORATION`` both on it builds a
+predicate through ``analysis/ls20_exploration.py`` and passes it to ``set_v4_arm``.
 """
 
 from __future__ import annotations
@@ -44,9 +45,9 @@ from solver_v2.state_graph import _CONFIG_PRIORS, FrameProcessor
 def state_to_cc_signature(state: Any, *, history_k: int = 0) -> CCSignature:
     """Convert a V4Arm state (``_v4_state`` output) to a ``CCSignature``.
 
-    The state is ``StreamingAdapter._v4_state``'s output
-    (streaming_adapter.py:647): ``_freeze(frame.frame)`` where ``frame.frame``
-    is a **3D layered grid** ``[layers][rows][cols]`` (solver_v0/perception.py:189)
+    The state is ``SolverV2StreamingAdapter._v4_state``'s output:
+    ``_freeze(frame.frame)`` where ``frame.frame``
+    is a **3D layered grid** ``[layers][rows][cols]`` (see ``perception.extract``)
     frozen to nested tuples -- NOT a bare 2D grid.  The single-layer unwrap
     below is the fix for the g-315-467 shape bug (the committed g-315-466
     extractor treated the layered state as a 2D grid: ``_v4_state`` returns a
@@ -72,7 +73,7 @@ def state_to_cc_signature(state: Any, *, history_k: int = 0) -> CCSignature:
     frozen_frame = state[0] if history_k >= 1 else state
 
     # Empty frame (initial/empty API responses -- perception.extract defends
-    # the same case, perception.py:213) -> empty signature.  _components would
+    # the same case) -> empty signature.  _components would
     # IndexError computing a background from an empty value list.
     if not frozen_frame or not frozen_frame[0]:
         return CCSignature(
@@ -80,7 +81,7 @@ def state_to_cc_signature(state: Any, *, history_k: int = 0) -> CCSignature:
         )
 
     # The 2D grid is the PRIMARY (base) layer -- matches perception.extract's
-    # ``primary = current_frame[0]`` (perception.py:236), the layer whose
+    # ``primary = current_frame[0]``, the layer whose
     # height/width/values _components operates over.
     grid: tuple[tuple[int, ...], ...] = frozen_frame[0]
 

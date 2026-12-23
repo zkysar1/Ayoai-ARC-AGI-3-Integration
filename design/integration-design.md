@@ -971,7 +971,7 @@ gating; pattern-signature-driven proposal; lookahead).
 
 ### 11.5 Test surface — offline solver-behavior verification
 
-V0 ships with the following test surface (run via `uv run pytest tests/` in
+V0 ships with the following test surface (run via `uv run python -m pytest tests/` in
 the integration repo; offline = no live ARC backend, no live AyoAI server).
 Each test is a contract assertion derivable from §11.1 / §11.2 / the primer
 — not an end-to-end play test (that is `g-315-06`'s job once the spine
