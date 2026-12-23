@@ -50,6 +50,7 @@ purely ADDITIVE.
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Optional
 
 from primitives.sticky_latch import StickyLatch
@@ -161,14 +162,7 @@ class DockClassifier:
         if not values or not isinstance(width, int) or width <= 0:
             return
 
-        # --- per-value centroids + counts (one O(cells) pass) ---
-        counts: dict[int, int] = {}
-        sum_r: dict[int, float] = {}
-        sum_c: dict[int, float] = {}
-        for i, v in enumerate(values):
-            counts[v] = counts.get(v, 0) + 1
-            sum_r[v] = sum_r.get(v, 0.0) + (i // width)
-            sum_c[v] = sum_c.get(v, 0.0) + (i % width)
+        counts = Counter(values)
         if len(counts) < 3:
             return  # degenerate palette: need terrain + >=1 non-terrain group
 
@@ -177,13 +171,21 @@ class DockClassifier:
         by_freq = sorted(counts, key=lambda v: counts[v], reverse=True)
         terrain = set(by_freq[:2])
 
+        # --- centroid of each non-terrain value (one O(cells) pass) ---
+        non_terrain = [v for v in counts if v not in terrain]
+        sums = {v: [0, 0] for v in non_terrain}
+        for i, v in enumerate(values):
+            if v in sums:
+                total = sums[v]
+                total[0] += i // width
+                total[1] += i % width
+        centroids: dict[int, tuple[float, float]] = {
+            v: (r / counts[v], c / counts[v]) for v, (r, c) in sums.items()
+        }
+
         # Identify the cursor's value-group: the non-terrain value whose centroid
         # is nearest the detected cursor centroid. Re-derived each tick (cheap)
         # so a re-coloring across ticks cannot strand a stale cursor value.
-        non_terrain = [v for v in counts if v not in terrain]
-        centroids: dict[int, tuple[float, float]] = {
-            v: (sum_r[v] / counts[v], sum_c[v] / counts[v]) for v in non_terrain
-        }
         self._cur_centroid = centroids
         self._cur_count = {v: counts[v] for v in non_terrain}
         if cursor_centroid is not None and centroids:

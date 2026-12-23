@@ -26,6 +26,7 @@ risk). No LLM, no network, deterministic over the frame.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import Optional
 
@@ -157,8 +158,6 @@ def terrain_values(values: list[int], top_n: int = 2) -> frozenset[int]:
     not a hardcoded value)."""
     if not values:
         return frozenset()
-    counts: dict[int, int] = {}
-    for v in values:
-        counts[v] = counts.get(v, 0) + 1
+    counts = Counter(values)
     ranked = sorted(counts, key=lambda v: (counts[v], v), reverse=True)
     return frozenset(ranked[:top_n])
