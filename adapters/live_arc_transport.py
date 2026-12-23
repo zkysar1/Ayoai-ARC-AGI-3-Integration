@@ -1,8 +1,7 @@
 """adapters/live_arc_transport.py -- the LIVE ArcTransport over the real ARC-AGI-3 API (g-331-03).
 
-This is the deliberate, guard-795-gated live wrapper that ``adapters/arc.py``'s
-``SimulatedArcGrid`` docstring explicitly anticipates: "a live wrapper over the ARC
-backend passed in explicitly later (g-331-03, guard-795-gated)". ``provision('arc-agi-3')``
+This is the deliberate, guard-795-gated live implementation of the ``ArcTransport`` seam
+in ``adapters/arc.py``, beside the offline ``SimulatedArcGrid``. ``provision('arc-agi-3')``
 still defaults to the OFFLINE simulation; ONLY ``provision('arc-agi-3',
 transport=LiveArcTransport(...))`` -- or the ``run_live_arc_episode`` runner below, which
 constructs one deliberately -- touches the live ARC backend. Importing this module does

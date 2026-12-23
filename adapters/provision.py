@@ -9,11 +9,8 @@ the arc-agi-3 session handle (g-331-02's verification outcome).
 
 The registry is the single, explicit place an environment is registered. ARC-AGI-3
 (``adapters/arc.py``, alpha) and football (``adapters/football.py``, foxtrot -- g-335-147)
-are registered here. The roblox (delta) and vinheim (alpha) adapters predate this
-provisioner and supply their slots directly; their owners register them via the SAME
-``_PROVISIONERS`` entry pattern when an envType-keyed lookup is needed for them -- this
-module does not reach across those ownership lanes to register them unbidden
-(implementation-discipline: touch only what the goal requires).
+are registered here. The roblox and vinheim adapters, which predated this provisioner and
+supplied their slots directly, were retired in g-376-57 (see ``adapters/__init__.py``).
 
 guard-795: EVERY registered builder defaults to an OFFLINE transport, so provisioning
 alone never touches a live backend. ``provision("arc-agi-3")`` wires the offline

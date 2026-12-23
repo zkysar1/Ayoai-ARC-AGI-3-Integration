@@ -3,7 +3,8 @@
 Per g-315-134-b. Covers the three surfaces:
 
   - build_axis_map: the PURE reliability-gated builder (reliable / blocked /
-    below-floor / high-variance / empty cases + axis_blocked computation).
+    below-floor / high-variance / empty cases + horizontal_blocked /
+    vertical_blocked).
   - CalibrationProbe: the ACTIVE driver (issues each move-action k=2x via a
     synthetic world, deferred-observe accumulation, lifecycle, cursor-None).
   - calibrate_from_recording: OFFLINE replay calibration on a REAL recorded

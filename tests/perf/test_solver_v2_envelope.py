@@ -10,8 +10,7 @@ evidence, while solver_v0's did.
 What this measures: the LOCAL per-tick decision cost of solver_v2. The adapter
 does NO network I/O (its streaming_url/api_key kwargs are accepted-and-ignored,
 see SolverV2StreamingAdapter.__init__) — choose_action is pure local compute, so
-this microbench runs with zero live AyoAI (the live session is gated on alpha
-g-315-98; this audit deliberately does not depend on it).
+this microbench runs with zero live AyoAI.
 
 Self.md asserts a ~8 GB / 2 vCPU per-tick envelope for the solver. The numbers
 below are NOT a benchmark report and NOT the design envelope — they are

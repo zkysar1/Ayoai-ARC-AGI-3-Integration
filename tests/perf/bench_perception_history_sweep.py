@@ -22,7 +22,7 @@ held by tests/perf/test_solver_v0_envelope.py). The ``bench_`` prefix keeps
 pytest from auto-collecting it. Re-run after any perception.extract change to
 re-validate the history-depth budget:
 
-    py -3 tests/perf/bench_perception_history_sweep.py
+    .venv/bin/python tests/perf/bench_perception_history_sweep.py
 
 Methodology mirrors test_solver_v0_envelope.py exactly (fixed seed=42, 64x64
 single-layer grid, palette size 10, warm-up excluded, tracemalloc single-call

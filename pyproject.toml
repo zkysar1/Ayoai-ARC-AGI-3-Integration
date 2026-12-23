@@ -57,12 +57,12 @@ exclude = [
     # analysis/ holds one-off investigation probe scripts (named after closed
     # goal-ids — e.g. cursor_trace_g315171, why_score_zero_g315132c,
     # target_signal_g315132a — plus *_probe diagnostics). They are throwaway
-    # analysis runs, NOT production code, and imported by NOTHING on the
-    # production path (verified g-315-296: zero `from analysis`/`import analysis`
-    # outside tests/ + analysis/ itself; the one production-adjacent helper the
-    # config note above mentions, aevs_efficiency_metrics, is clean either way).
-    # Excluding them keeps strict focused on production solver/integration code
-    # instead of taxing every future diagnostic probe. (g-315-296)
+    # analysis runs, NOT production code. Excluding them keeps strict focused on
+    # production solver/integration code instead of taxing every future
+    # diagnostic probe (g-315-296). The exclude only stops `mypy .` from
+    # collecting them: the modules main.py imports for its opt-in arms
+    # (ls20_exploration, win_condition_llm and what those import) are checked
+    # all the same.
     "analysis",
     # environment_files/ is the game source; house rule 1 says no tool of ours
     # reads it (HOUSE_RULES.md). vendor/ is the third-party agent kit; its own

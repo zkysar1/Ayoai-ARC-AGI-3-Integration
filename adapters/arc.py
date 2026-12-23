@@ -5,9 +5,9 @@ ARC-AGI-3 slot implementations conforming to ``adapters/base.py``'s
 WorldBuilder / Executor / ProximityModel Protocols, so the env-agnostic
 ``primitives.frontier_coverage.FrontierCoverage`` core -- proven LIVE on ARC and shown
 BYTE-IDENTICAL-portable across roblox (delta, ``adapters/roblox.py``) and vinheim
-(alpha, ``adapters/vinheim.py``) -- ALSO drives ARC-AGI-3 grid exploration through the
-SAME unmodified primitive. The shared core is COMPOSED, never modified; no ARC literal
-leaks into ``primitives/`` (generalization gate 3).
+(alpha, ``adapters/vinheim.py``), both since retired (g-376-57) -- ALSO drives ARC-AGI-3
+grid exploration through the SAME unmodified primitive. The shared core is COMPOSED,
+never modified; no ARC literal leaks into ``primitives/`` (generalization gate 3).
 
 ARC is a THIRD environment shape: not 3-D spatial navigation (roblox) nor a semantic
 entity graph (vinheim), but a 2-D GRID puzzle. Its slots therefore differ in exactly the
@@ -50,10 +50,11 @@ core; all ARC specifics live HERE. The shared primitive core is COMPOSED, never 
 -- the existing primitive suite is its regression gate.
 
 guard-795 (live-cloud prohibition): this module is PURE CODE + a locally-simulated
-transport. It NEVER opens a live ARC session -- that is main.py's ``open_ayoai_session``
-path and g-331-03's job. ArcExecutor drives an INJECTED ArcTransport: the offline
-``SimulatedArcGrid`` here (and in tests), or a live wrapper over the ARC backend passed
-in explicitly later. ``build_arc_adapter()`` defaults to the offline simulation, so a
+transport. It NEVER opens a live ARC session -- ``main.py`` and
+``adapters/live_arc_transport.py`` (g-331-03) do. ArcExecutor drives an INJECTED
+ArcTransport: the offline ``SimulatedArcGrid`` here (and in tests), or
+``LiveArcTransport``, the live wrapper over the ARC backend in that module, passed in
+explicitly. ``build_arc_adapter()`` defaults to the offline simulation, so a
 provisioned arc-agi-3 session is guard-795-safe BY CONSTRUCTION; a live transport must be
 injected deliberately.
 """
@@ -136,8 +137,8 @@ class Unit:
 # adapters.base (g-355-05, byte-identical across roblox/vinheim/arc) and
 # imported above. ArcTransport is this env's alias of the generic base
 # Transport seam, pinned to the ARC integer GridCoord -- the injected transport
-# (offline SimulatedArcGrid below, the guard-795-safe default, or a live
-# ARC-backend wrapper in the guard-795-gated follow-on) conforms structurally.
+# (offline SimulatedArcGrid below, the guard-795-safe default, or the live
+# LiveArcTransport in adapters/live_arc_transport.py) conforms structurally.
 # `move` returns (cursor_moved, reason); `position`/`world_state` report the
 # click cursor + the FrameData-shaped grid AFTER the action so perception
 # re-reads it.
