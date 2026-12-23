@@ -4,18 +4,18 @@ Origin: Idea goal g-315-100, discovered during g-315-97 (the parallel-array
 refactor that cut extract()'s tracemalloc peak from 479.7 -> 97.8 KiB at
 history=5). That refactor stores per-cell attributes as three flat arrays
 (values/roles/churns) sized by n_cells (height*width), NOT by history depth.
-Only the transient per-cell ``values_at_pos`` list (length history+1) and the
-``churn_cache`` dict grow with history.
+What grows with history is small: the lists for the row being compared, and a
+table of the possible churn ratios.
 
 Prediction under test:
   (1) extract() tracemalloc PEAK is approximately INVARIANT to history depth
       (dominated by the three n_cells-sized arrays; the history-dependent
       allocations are transient and tiny). Should stay well under the 200 KiB
       design target and the 1024 KiB regression gate even at history=20.
-  (2) extract() WALLCLOCK scales ~linearly with history depth (the per-cell
-      churn computation iterates the history list once per cell:
-      O(n_cells * history)), offset by a fixed per-cell + palette overhead
-      that does NOT scale with history.
+  (2) extract() WALLCLOCK scales ~linearly with history depth (each row is
+      compared with the same row of the next frame in the window, and cell by
+      cell only when the two differ), offset by a fixed per-cell + palette
+      overhead that does NOT scale with history.
 
 This is a one-time MEASUREMENT tool, not a CI regression guard (that role is
 held by tests/perf/test_solver_v0_envelope.py). The ``bench_`` prefix keeps

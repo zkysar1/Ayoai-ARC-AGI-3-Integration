@@ -1,18 +1,23 @@
 """Unit tests for solver_v0/perception.py.
 
-Tests cover the five acceptance scenarios from g-315-64:
+Tests cover the five acceptance scenarios from g-315-64, plus history grids of
+another shape than the current one:
 1. palette frequency Counter is correct on a simple frame
 2. static_cells set is populated when history shows no change at a position
 3. available_actions passthrough (sig-12 mandatory filter input)
 4. churn-to-role mapping (static / mobile / rare / unknown bands)
 5. tick-56-style multi-layer frame sets multi_layer=True with n_layers>1
+6. a position missing from a history grid counts as "no observation"
 
 All tests are offline — no Lambda, no HTTP, no recording fixtures required.
 """
 
 from __future__ import annotations
 
+import random
 from collections import Counter
+
+import pytest
 
 from solver_v0.perception import CellAttribute, extract, role_hint
 
@@ -138,3 +143,58 @@ def test_tick56_multi_layer_event() -> None:
             assert isinstance(cell, CellAttribute)
             assert cell.value == 8
             assert cell.role == "unknown"  # no history supplied
+
+
+def test_a_frame_without_the_cell_is_no_observation() -> None:
+    """A history grid may be empty, shorter or narrower than the current one.
+    A cell's churn is then its changes out of the frames that do have it."""
+    current = [[[1, 1, 1], [1, 1, 1]]]
+    history = [
+        [[[1, 2, 2]]],  # no second row
+        [],  # an empty frame
+        [[[1, 2], [2, 1, 2, 9]]],  # first row narrower, second row wider
+    ]
+    features = extract(current, available_actions=[], history=history)
+
+    #   (0,0): 1, 1, 1 -> 0 changes of 2     (1,0): 1, 2 -> 1 change of 1
+    #   (0,1): 1, 2, 2 -> 1 change  of 2     (1,1): 1, 1 -> 0 changes of 1
+    #   (0,2): 1, 2    -> 1 change  of 1     (1,2): 1, 2 -> 1 change of 1
+    assert features.churns == [0.0, 0.5, 1.0, 1.0, 0.0, 1.0]
+    assert features.roles == ["static", "mobile", "mobile", "mobile", "static", "mobile"]
+    assert features.values == [1] * 6
+
+
+def test_churn_matches_its_definition_cell_by_cell() -> None:
+    """extract() works row by row. On many small random boards its arrays must be
+    what the definition gives for each cell on its own."""
+    rng = random.Random(0)
+
+    def board(uneven: bool) -> list[list[int]]:
+        rows = 4 - (rng.randrange(3) if uneven else 0)
+        return [
+            [rng.randrange(2) for _ in range(5 + (rng.randint(-3, 1) if uneven else 0))]
+            for _ in range(rows)
+        ]
+
+    for trial in range(300):
+        current = [board(uneven=False)]
+        history = [[board(uneven=trial % 2 == 1)] for _ in range(rng.randrange(1, 7))]
+        features = extract(current, available_actions=[], history=history)
+        for r in range(4):
+            for c in range(5):
+                seen = [current[0][r][c]] + [
+                    prev[0][r][c]
+                    for prev in history
+                    if len(prev[0]) > r and len(prev[0][r]) > c
+                ]
+                changes = sum(a != b for a, b in zip(seen, seen[1:]))
+                churn = changes / max(len(seen) - 1, 1)
+                role = "static" if churn == 0 else "mobile" if churn >= 0.5 else "rare"
+                cell = features.cells[r][c]
+                assert (cell.value, cell.churn, cell.role) == (seen[0], churn, role)
+
+
+def test_a_current_row_shorter_than_the_first_is_an_error() -> None:
+    """The current frame must be a rectangle: a gap in it is not a position."""
+    with pytest.raises(IndexError):
+        extract([[[1, 2], [3]]], available_actions=[], history=[[[[1, 2], [3, 4]]]])

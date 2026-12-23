@@ -25,6 +25,8 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+from itertools import chain, pairwise
+from operator import add, ne
 from typing import Iterable, Iterator, Optional
 
 
@@ -238,12 +240,8 @@ def extract(
     width = len(primary[0]) if height else 0
 
     # Palette frequency — count every cell across every layer.
-    palette: Counter[int] = Counter()
-    for layer in current_frame:
-        for row in layer:
-            palette.update(row)
+    palette = Counter(chain.from_iterable(chain.from_iterable(current_frame)))
 
-    has_history = bool(history)
     n_cells = height * width
     # Preallocate flat parallel arrays (avoids append-driven list-growth
     # reallocation spikes). Initial fillers reference shared singletons:
@@ -252,42 +250,42 @@ def extract(
     roles: list[str] = ["unknown"] * n_cells
     churns: list[float] = [0.0] * n_cells
     # churn is n_changes / transitions with transitions bounded by the history
-    # depth, so only a handful of distinct ratios occur per frame. Cache them
-    # so the churns array holds references to a few shared float objects rather
-    # than height*width freshly-allocated floats (keeps the peak near ~100 KiB).
-    churn_cache: dict[tuple[int, int], float] = {}
+    # depth, so only a handful of distinct ratios occur per frame. For each
+    # number of transitions, keep the churn and the role of 0, 1, 2 ... changes:
+    # the arrays then hold references to a few shared objects rather than
+    # height*width freshly-allocated floats (keeps the peak near ~100 KiB).
+    bands: dict[int, tuple[list[float], list[str]]] = {}
 
-    for r in range(height):
-        row_base = r * width
-        for c in range(width):
-            current_value = primary[r][c]
-            churn = 0.0
-            if has_history:
-                values_at_pos: list[int] = [current_value]
-                for prev_frame in history:
-                    if (
-                        prev_frame
-                        and len(prev_frame) > 0
-                        and len(prev_frame[0]) > r
-                        and len(prev_frame[0][r]) > c
-                    ):
-                        values_at_pos.append(prev_frame[0][r][c])
-                transitions = max(len(values_at_pos) - 1, 1)
-                n_changes = sum(
-                    1
-                    for i in range(1, len(values_at_pos))
-                    if values_at_pos[i] != values_at_pos[i - 1]
-                )
-                ckey = (n_changes, transitions)
-                cached = churn_cache.get(ckey)
-                if cached is None:
-                    cached = n_changes / transitions
-                    churn_cache[ckey] = cached
-                churn = cached
-            i = row_base + c
-            values[i] = current_value
-            roles[i] = _classify_role(churn, has_history)
-            churns[i] = churn
+    for r in range(height if width else 0):
+        row = primary[r]
+        row[width - 1]  # a row shorter than the first one raises IndexError
+        base = r * width
+        values[base : base + width] = row[:width]
+        if not history:
+            continue
+        # The row now, then in each history frame that has it, in history order.
+        rows = [row, *(prev[0][r] for prev in history if prev and len(prev[0]) > r)]
+        # A cell counts only the rows that reach it, so cut the columns where a
+        # row ends. Rows of equal length, as a real game's are, make one piece.
+        left = 0
+        for right in sorted({min(len(cells), width) for cells in rows}):
+            seen = [
+                cells if len(cells) == right - left else cells[left:right]
+                for cells in rows
+                if len(cells) >= right
+            ]
+            n_changes = [0] * (right - left)
+            for one, other in pairwise(seen):
+                if one != other:  # most rows of a real frame are equal
+                    n_changes = list(map(add, n_changes, map(ne, one, other)))
+            transitions = max(len(seen) - 1, 1)
+            if transitions not in bands:
+                ratios = [n / transitions for n in range(transitions + 1)]
+                bands[transitions] = ratios, [_classify_role(x, True) for x in ratios]
+            churn_of, role_of = bands[transitions]
+            churns[base + left : base + right] = [churn_of[n] for n in n_changes]
+            roles[base + left : base + right] = [role_of[n] for n in n_changes]
+            left = right
 
     return FrameFeatures(
         palette=palette,
