@@ -126,6 +126,8 @@ def test_terrain_values_top_n_by_frequency():
     assert terrain_values(values, top_n=2) == frozenset({0, 1})
     assert terrain_values(values, top_n=1) == frozenset({0})
     assert terrain_values([]) == frozenset()
+    # Equal counts: the higher value is taken, wherever it stands.
+    assert terrain_values([1, 1, 2, 2, 3, 3, 0], top_n=2) == frozenset({2, 3})
 
 
 def test_determinism_stable_ordering():
