@@ -401,7 +401,7 @@ def test_main_escapes_back_to_the_operations_wire_on_the_dev_lane() -> None:
     ("flags", "character"), [((), "arc_agent"), (("--cursor-character", "arc-player"), "arc-player")]
 )
 def test_main_sends_the_cursor_character_and_requires_it_at_the_session_open(
-    monkeypatch: pytest.MonkeyPatch, requests_mock: Any, flags: tuple[str, ...], character: str
+    monkeypatch: pytest.MonkeyPatch, requests_mock: Any, play_in_tmp_dir: Path, flags: tuple[str, ...], character: str
 ) -> None:
     import main as main_mod
 

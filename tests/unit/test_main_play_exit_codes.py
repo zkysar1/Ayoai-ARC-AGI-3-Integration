@@ -19,9 +19,7 @@ mock server and a live AyoAI session) and their setup.
 from __future__ import annotations
 
 import json
-import logging
 import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -30,6 +28,9 @@ import main as main_mod
 from ayoai_streaming_client import AyoaiDecision, AyoaiStreamingError
 from random_streaming_adapter import RandomStreamingAdapter
 from structs import FrameData, GameAction, GameState
+
+# Every test here runs main() for real.
+pytestmark = pytest.mark.usefixtures("play_in_tmp_dir")
 
 _GAME = "zz99-0123abcd"  # invented: it has the shape of a game id and names no game
 _CARD = "card-test-1"
@@ -100,29 +101,15 @@ class _StreamingLegFails(RandomStreamingAdapter):
 
 def _run_main(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
     arc: _FakeArc,
     *flags: str,
 ) -> int:
     monkeypatch.setattr(main_mod.requests, "Session", lambda: arc)
     monkeypatch.setattr(sys, "argv", ["main.py", "--random", "--game", _GAME, *flags])
-    # _play writes logs.log where it runs, and the recording beside RECORDINGS_DIR.
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("RECORDINGS_DIR", str(tmp_path / "recordings"))
     # A value left in the shell would stop --random at argument checks.
     for name in ("AYOAI_LANE", "SOLVER_V2_V4_ARM", "ARC_THEORY_WIN_TEST_SHARE"):
         monkeypatch.delenv(name, raising=False)
-    # _play adds its handlers to the root logger and leaves them there.
-    root = logging.getLogger()
-    handlers, level = list(root.handlers), root.level
-    try:
-        return main_mod.main()
-    finally:
-        for handler in list(root.handlers):
-            if handler not in handlers:
-                root.removeHandler(handler)
-                handler.close()
-        root.setLevel(level)
+    return main_mod.main()
 
 
 @pytest.mark.parametrize(
@@ -143,23 +130,22 @@ def _run_main(
 )
 def test_main_returns_the_code_of_the_end_the_play_reached(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
     moves: list[GameState | int | BaseException],
     flags: list[str],
     exit_code: int,
     commands: int,
 ) -> None:
     arc = _FakeArc(moves)
-    assert _run_main(monkeypatch, tmp_path, arc, *flags) == exit_code
+    assert _run_main(monkeypatch, arc, *flags) == exit_code
     assert len(arc.commands) == commands  # the play loop ran
     assert arc.card_closed  # and _play went on to its end
 
 
 def test_main_returns_six_when_the_streaming_leg_fails(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(main_mod, "RandomStreamingAdapter", _StreamingLegFails)
     arc = _FakeArc([GameState.NOT_FINISHED])
-    assert _run_main(monkeypatch, tmp_path, arc) == 6
+    assert _run_main(monkeypatch, arc) == 6
     assert arc.commands == ["RESET"]
     assert arc.card_closed
