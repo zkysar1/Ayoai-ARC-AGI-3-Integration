@@ -37,7 +37,7 @@ def load_frames(path: str) -> list[list[Grid]]:
             data = json.loads(line).get("data") or {}
             layers = data.get("frame")
             if layers:
-                frames.append([tuple(tuple(int(v) for v in row) for row in layer) for layer in layers])
+                frames.append([tuple(map(tuple, layer)) for layer in layers])
     return frames
 
 
