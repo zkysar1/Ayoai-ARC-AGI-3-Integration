@@ -297,25 +297,19 @@ def test_state_revisit_selects_untested_action(monkeypatch):
     )
 
 
-def test_displacement_learning_and_blocked_edge(monkeypatch):
-    """The explorer learns per-action displacement from cursor deltas and records
-    a position-keyed wall on a no-op (guard-689 semantics)."""
-    # Scripted cursor: action 1 moves +1 row; everything else is a no-op at (2,2).
-    state = {"cursor": (2.0, 2.0)}
-    monkeypatch.setattr(sg, "detect_cursor_and_targets", lambda f: (state["cursor"], []))
+@pytest.mark.parametrize("moved", [True, False])
+def test_displacement_learning_and_blocked_edge(monkeypatch, moved):
+    """The explorer learns an action's displacement from the cursor's step, and records
+    a position-keyed wall when the cursor stays put (guard-689 semantics)."""
+    cursors = [(2.0, 2.0), (3.0, 2.0) if moved else (2.0, 2.0)]
+    monkeypatch.setattr(sg, "detect_cursor_and_targets", lambda f: (cursors.pop(0), []))
     explorer = StateGraphExplorer(_LS20_MOVES, seed=0)
-    # tick 1: at (2,2), explorer picks some action
-    d1 = explorer.decide(_features(_scene((2, 2), hud_val=1)))
-    # simulate: if action 1 -> move down; else stay (no-op)
-    if d1.action == 1:
-        state["cursor"] = (3.0, 2.0)
-    # tick 2: observe the delta attributed to d1.action
-    explorer.decide(_features(_scene((2, 2), hud_val=1)))
-    if d1.action == 1:
-        assert 1 in explorer.effects  # learned a non-zero displacement
+    action = explorer.decide(_features(_scene((2, 2), hud_val=1))).action
+    explorer.decide(_features(_scene((2, 2), hud_val=1)))  # the step is put down to that action
+    if moved:
+        assert (explorer.effects, explorer._blocked_edges) == ({action: (1.0, 0.0)}, set())
     else:
-        # a no-op action from (2,2) becomes a position-keyed blocked edge
-        assert ((2, 2), d1.action) in explorer._blocked_edges
+        assert (explorer.effects, explorer._blocked_edges) == ({}, {((2, 2), action)})
 
 
 def test_score_delta_triggers_replay(monkeypatch):

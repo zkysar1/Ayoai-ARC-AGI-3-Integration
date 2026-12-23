@@ -22,9 +22,9 @@ Two tests, deliberately different in kind:
 
   2. A STRUCTURAL test that walks the AST of every main.py function that returns
      an exit code (main() and _play(), which holds the abort paths) and asserts
-     no `return` inside them is bare. This is the durable guard: the functional
-     test covers ONE path, but the defect class is "someone adds a new abort
-     path and writes a bare `return`".
+     no `return` inside them is bare or gives None. This is the durable guard:
+     the functional test covers ONE path, but the defect class is "someone adds
+     a new abort path and writes a bare `return`".
 
 Verified before trusting these (guard-1475 — prove a regression test fails with
 the fix removed): with `sys.exit(main())` reverted to `main()`, the functional
