@@ -2,7 +2,7 @@
 name = "ayoai-arc-agi-3-integration"
 version = "0.1.0"
 description = "Ayoai ARC-AGI-3 Integration - AI agent framework for abstract reasoning challenges"
-readme = "readme.md"
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "dotenv>=0.9.9",
@@ -86,6 +86,14 @@ ignore_missing_imports = true
 # box with or without the extra. (g-376-47)
 [[tool.mypy.overrides]]
 module = ["arc_agi", "arc_agi.*", "arcengine", "arcengine.*"]
+ignore_missing_imports = true
+
+# numpy is in no extra of its own: it arrives with arcengine, in [offline], and
+# eval/click_branch_replay.py imports it. With the extra mypy reads numpy's own
+# types; without it the import is import-not-found, which failed `mypy .` on a
+# plain `uv sync` from 2026-11-06 (aa1786d) until this entry.
+[[tool.mypy.overrides]]
+module = ["numpy", "numpy.*"]
 ignore_missing_imports = true
 
 # ── strict baseline (g-376-02) ─────────────────────────────────────────────
