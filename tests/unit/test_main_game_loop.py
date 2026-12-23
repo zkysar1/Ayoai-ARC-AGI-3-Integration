@@ -240,6 +240,16 @@ def test_update_fires_per_tick_through_choose_action(mock_client):
     assert mock_client.choose_action.call_count == 4
 
 
+def test_each_move_carries_the_guid_of_the_frame_it_answers(mock_client):
+    """Every action but RESET has to echo the guid of the newest frame (CLAUDE.md, Constraints)."""
+    frames_to_return = [_real_frame(guid="g-0"), _real_frame(guid="g-1"), _real_frame(guid="g-2")]
+    sender = MagicMock(side_effect=[*frames_to_return, _real_frame(state=GameState.WIN, guid="g-3")])
+
+    run_game_loop(mock_client, sender, FrameData(score=0), max_actions=10)
+
+    assert [call.args[1] for call in sender.call_args_list] == [None, "g-0", "g-1", "g-2"]
+
+
 # ---------- GAME_OVER is not the end of the game (g-376-05) ---------- #
 
 
@@ -267,6 +277,8 @@ def test_game_over_is_answered_with_reset_and_play_continues(mock_client):
 
     sent = [c.args[0] for c in sender.call_args_list]
     assert sent == [GameAction.RESET, GameAction.ACTION1, GameAction.RESET, GameAction.ACTION1]
+    # A RESET needs no guid. The move after it carries the one that the RESET brought.
+    assert [c.args[1] for c in sender.call_args_list if c.args[0] != GameAction.RESET] == ["g-0", "g-2"]
     assert actions == 4
     mock_client.send_delete.assert_called_once()
 

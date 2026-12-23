@@ -131,6 +131,14 @@ def test_a_layer_smaller_than_the_base_fills_only_the_cells_it_has() -> None:
     assert select_seed_layer([base, [[0, 0, 4]]]) == [[0, 1, 4], [2, 0, 0]]
 
 
+def test_a_layer_whose_cells_changed_in_place_is_read_again() -> None:
+    """A cache that goes by the list, not by its cells, would pick the base by the values it used to hold."""
+    first, second = [[0, 0], [1, 2]], [[0, 0], [0, 3]]
+    assert select_seed_layer([first, second]) == [[0, 0], [1, 2]]
+    second[0][:] = [4, 5]  # now the richer one, and so the base
+    assert select_seed_layer([first, second]) == [[4, 5], [1, 3]]
+
+
 def test_the_seed_is_not_always_the_final_layer() -> None:
     final = [[0, 0], [0, 4]]
     richer = [[0, 1], [2, 3]]
@@ -207,6 +215,14 @@ def test_one_changed_cell_is_one_op_with_the_two_properties_the_server_writes() 
             "unitProperties": {"Color": cell_color(1, 5), "attributes": {"arcValue": 1}},
         }
     ]
+
+
+@pytest.mark.parametrize("row", [0, BOARD_SIZE - 1])
+@pytest.mark.parametrize("col", [0, BOARD_SIZE - 1])
+def test_a_change_in_one_corner_alone_is_sent(row: int, col: int) -> None:
+    _, board = cell_update_ops(SCOPE, UnitBoard(), _board({(9, 9): 15}))
+    ops, _ = cell_update_ops(SCOPE, board, _board({(9, 9): 15, (row, col): 1}))  # the same maximum
+    assert [op["unitKey"] for op in ops] == [cell_key(SCOPE, row, col)]
 
 
 def test_an_identical_frame_changes_nothing() -> None:
