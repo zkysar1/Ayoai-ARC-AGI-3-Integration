@@ -307,7 +307,7 @@ def run_game_loop(
         says why each end has the number it has.
     """
     log = log or logger
-    frames = [initial_frame]
+    current_frame = initial_frame
     action_counter = 0
     add_sent = False
     exit_code = EXIT_OK
@@ -316,8 +316,6 @@ def run_game_loop(
 
     try:
         while action_counter <= max_actions:
-            current_frame = frames[-1]
-
             # Game-end check. Only a WIN ends the game. A GAME_OVER ends one
             # attempt at a level: every decision client answers it with a
             # client-side RESET, and play goes on as it would for a human (g-376-05).
@@ -365,7 +363,7 @@ def run_game_loop(
                 move_answered = getattr(streaming_client, "move_answered", None)
                 if move_answered is not None:
                     move_answered(new_frame)
-                frames.append(new_frame)
+                current_frame = new_frame
                 action_counter += 1
                 elapsed = time.time() - timer
                 fps = action_counter / elapsed if elapsed > 0 else 0
@@ -576,6 +574,13 @@ def build_v3_refiner_seed_provider(
         return None
     path = library_path if library_path is not None else default_library_path()
     library = SkillLibrary.load(path)
+    logger.info(
+        "Solver-v3 refiner arm ENABLED: wrapping v2 seed with a "
+        "SkillLibrary(%d skill(s)) from %s (strict-superset; an "
+        "empty library is byte-identical to --use-solver-v2)",
+        len(library),
+        path,
+    )
     return RefinerSeedProvider(inner, library)
 
 
@@ -1603,15 +1608,6 @@ def _play(server_stop: RunServerStop) -> int:
         if args.use_refiner:
             refined = build_v3_refiner_seed_provider(v2_seed_provider)
             if refined is not None:
-                lib_path = default_library_path()
-                lib_size = len(SkillLibrary.load(lib_path))
-                logger.info(
-                    "Solver-v3 refiner arm ENABLED: wrapping v2 seed with a "
-                    "SkillLibrary(%d skill(s)) from %s (strict-superset; an "
-                    "empty library is byte-identical to --use-solver-v2)",
-                    lib_size,
-                    lib_path,
-                )
                 seed_provider_for_adapter = refined
             else:
                 logger.info(

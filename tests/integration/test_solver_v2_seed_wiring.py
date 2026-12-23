@@ -25,6 +25,7 @@ that provider in the skill library, is pinned at the end of the file.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import replace
 from pathlib import Path
 
@@ -183,6 +184,14 @@ def test_the_refiner_wrapper_consults_the_library_file(
     prior = provider.seed(_episode())
     assert (prior.seed_source, prior.objective) == ("refiner", OBJECTIVE_ALIGN_TO_CELL)
     assert prior.goal_cell == (0, 2)
+
+
+def test_the_refiner_wrapper_logs_the_library_it_read(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """The run's log says how many skills the arm plays with, and from which file."""
+    path = _library_file(tmp_path)
+    with caplog.at_level(logging.INFO):
+        build_v3_refiner_seed_provider(DeterministicOracleSeedProvider(), library_path=path)
+    assert f"SkillLibrary(1 skill(s)) from {path} " in caplog.text
 
 
 def test_the_refiner_wrapper_with_no_library_file_changes_nothing(tmp_path: Path) -> None:

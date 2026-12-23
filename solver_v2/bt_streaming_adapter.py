@@ -202,7 +202,7 @@ class ServedTreeStreamingAdapter:
 
         Without the frame the leaf still ends Success; it just carries no successReason.
         """
-        self._settle(success=True, answer=frame)
+        self._settle(frame)
 
     def send_delete(self) -> None:
         """The game is over and the report rides this request.
@@ -214,16 +214,16 @@ class ServedTreeStreamingAdapter:
 
     def choose_action(self, frame: FrameData) -> AyoaiDecision:
         # This frame is the game's answer to the move in flight: that leaf ran.
-        self._settle(success=True, answer=frame)
+        self._settle(frame)
         decision = self._client.choose_action(frame)
         if decision.provenance.get("decided_by") != DECIDED_BY_AYOAI:
             return decision  # the client's own RESET: no tree behind it
-        tree = self._tree_in(decision.reasoning)
-        if tree is None:
-            return decision
-        executor, error = self._executor_for(tree, decision.reasoning)
+        try:
+            executor = self._executor_for(decision.reasoning)
+        except ValueError as exc:
+            return self._unreadable(decision, str(exc))
         if executor is None:
-            return self._unreadable(decision, error)
+            return decision
 
         provenance = decision.provenance
         # A RESET the client substituted for an unavailable move: the leaf to trace is the one the server named.
@@ -254,39 +254,33 @@ class ServedTreeStreamingAdapter:
             self._frame_before = frame
         return decision
 
-    def _settle(self, *, success: bool, answer: FrameData | None = None) -> None:
+    def _settle(self, answer: FrameData | None) -> None:
         if self._in_flight is None:
             return
         exec_key, node_id = self._in_flight
         before = self._frame_before
         self._in_flight = self._frame_before = None
-        if success:
-            self.reporter.success(exec_key, node_id, _frame_change_reason(before, answer))
-        else:
-            self.reporter.fail(exec_key, node_id)
+        self.reporter.success(exec_key, node_id, _frame_change_reason(before, answer))
 
-    @staticmethod
-    def _tree_in(reasoning: Any) -> dict[str, Any] | None:
-        """The tree object a decision's reasoning holds, or None when it holds no tree (prose, nothing)."""
-        if isinstance(reasoning, str):
+    def _executor_for(self, reasoning: Any) -> BTExecutor | None:
+        """The executor of the tree a decision's reasoning holds, or None when it holds no tree (prose, nothing).
+
+        The text of the last tree it read is not parsed again. A tree BTExecutor cannot read raises its ValueError,
+        each time it is served.
+        """
+        text = reasoning if isinstance(reasoning, str) else None
+        if text is not None:
+            if text == self._last_text:
+                return self._last_executor
             try:
-                reasoning = json.loads(reasoning)
+                reasoning = json.loads(text)
             except ValueError:
                 return None
-        if isinstance(reasoning, dict) and "nodeType" in reasoning:
-            return reasoning
-        return None
-
-    def _executor_for(self, tree: dict[str, Any], reasoning: Any) -> tuple[BTExecutor | None, str]:
-        if isinstance(reasoning, str) and reasoning == self._last_text and self._last_executor is not None:
-            return self._last_executor, ""
-        try:
-            executor = BTExecutor(tree)
-        except ValueError as exc:
-            return None, str(exc)
-        self._last_text = reasoning if isinstance(reasoning, str) else None
-        self._last_executor = executor
-        return executor, ""
+        if not isinstance(reasoning, dict) or "nodeType" not in reasoning:
+            return None
+        self._last_executor = BTExecutor(reasoning)
+        self._last_text = text
+        return self._last_executor
 
     @staticmethod
     def _unreadable(decision: AyoaiDecision, error: str) -> AyoaiDecision:

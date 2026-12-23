@@ -427,8 +427,12 @@ def test_a_tree_with_no_server_issued_key_is_not_reported_and_the_log_says_so_on
     assert caplog.text.count("has no envBTExecKey") == 1
 
 
-def test_the_same_tree_served_every_tick_is_read_once(mock_ayoai_server: Any, adapter: Any) -> None:
+def test_the_same_tree_served_every_tick_is_read_once(
+    mock_ayoai_server: Any, adapter: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
     text = json.dumps(DEFAULT_TREE)
+    parse = MagicMock(side_effect=json.loads)
+    monkeypatch.setattr("solver_v2.bt_streaming_adapter.json", MagicMock(loads=parse))
     for _ in range(3):
         mock_ayoai_server.add_response(_reply("ACTION1", reasoning=text))
     first = adapter.choose_action(_frame())
@@ -436,6 +440,7 @@ def test_the_same_tree_served_every_tick_is_read_once(mock_ayoai_server: Any, ad
     adapter.choose_action(_frame())
     adapter.choose_action(_frame())
     assert adapter._last_executor is executor
+    assert parse.call_count == 1
     assert first.provenance["bt_leaves"] == 5
 
 

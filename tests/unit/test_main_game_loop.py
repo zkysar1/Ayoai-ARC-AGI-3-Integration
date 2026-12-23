@@ -23,6 +23,7 @@ which is exactly what main.py's wire-in correctness depends on.
 
 from __future__ import annotations
 
+import weakref
 from unittest.mock import MagicMock
 
 import pytest
@@ -398,3 +399,31 @@ def test_ctrl_c_ends_the_loop_with_the_interrupted_code(mock_client):
 
     assert (actions, exit_code) == (1, _EXIT_INTERRUPTED)
     mock_client.send_delete.assert_called_once()
+
+
+# ---------- memory ---------- #
+
+
+def test_only_the_current_frame_is_kept():
+    """A 2,000-move game must not hold 2,000 frames: the loop plays from the last one only."""
+
+    class Client:  # a MagicMock would itself keep every frame it was called with
+        def send_add(self, frame: FrameData) -> None: ...
+
+        def send_delete(self) -> None: ...
+
+        def choose_action(self, frame: FrameData) -> AyoaiDecision:
+            return _decision()
+
+    answered: list[weakref.ref[FrameData]] = []
+    alive: list[int] = []
+
+    def sender(*_move: object) -> FrameData:
+        alive.append(sum(frame() is not None for frame in answered))
+        frame = _real_frame()
+        answered.append(weakref.ref(frame))
+        return frame
+
+    actions, _, _ = run_game_loop(Client(), sender, FrameData(score=0), max_actions=20)
+    assert actions == 21
+    assert max(alive) == 1
