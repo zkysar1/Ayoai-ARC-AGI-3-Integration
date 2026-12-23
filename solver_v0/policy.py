@@ -66,7 +66,7 @@ no live env dependency.
 
 from __future__ import annotations
 
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from typing import Callable, List, Optional
 
@@ -943,8 +943,9 @@ class HandBuiltPolicy:
         Terrain (the 2 most frequent values) is excluded as backdrop. No palette
         int, coordinate, or env-magnitude constant is hardcoded — only
         normalized churn ratios and relative comparisons — so detection
-        transfers across directional-movement env-classes. Two flat passes over
-        features.values / .churns (guard-629: no CellAttribute). Returns
+        transfers across directional-movement env-classes. Counts the values,
+        then takes two flat passes over features.values / .churns (guard-629: no
+        CellAttribute) that only look into the cells of rare values. Returns
         (None, []) on a degenerate palette (< 3 distinct values — e.g. the
         cold-start envelope microbench), holding that path at baseline cost."""
         values = features.values
@@ -952,11 +953,7 @@ class HandBuiltPolicy:
         if w <= 0 or not values:
             return None, []
         churns = features.churns
-        counts: dict[int, int] = {}
-        churn_sum: dict[int, float] = {}
-        for i, v in enumerate(values):
-            counts[v] = counts.get(v, 0) + 1
-            churn_sum[v] = churn_sum.get(v, 0.0) + churns[i]
+        counts = Counter(values)
         if len(counts) < 3:
             return None, []  # need terrain + >=1 non-terrain; degenerate else
         by_freq = sorted(counts, key=lambda v: counts[v], reverse=True)
@@ -969,15 +966,17 @@ class HandBuiltPolicy:
         rare = [v for v in non_terrain if counts[v] <= median]
         if not rare:
             return None, []
-        # Bounding-box extents per rare value (one pass; cheap min/max, no BFS).
-        rare_set = set(rare)
+        # Churn sum and bounding-box extents per rare value (one pass; cheap
+        # min/max, no BFS).
+        churn_sum = dict.fromkeys(rare, 0.0)
         minr: dict[int, int] = {}
         maxr: dict[int, int] = {}
         minc: dict[int, int] = {}
         maxc: dict[int, int] = {}
         for i, v in enumerate(values):
-            if v not in rare_set:
+            if v not in churn_sum:
                 continue
+            churn_sum[v] += churns[i]
             r, c = i // w, i % w
             if v not in minr:
                 minr[v] = maxr[v] = r
@@ -1452,7 +1451,8 @@ class HandBuiltPolicy:
             return None
         start = self._to_node(cursor, stride_row, stride_col)
         goal = self._to_node(targets[0], stride_row, stride_col)
-        if (self.goal_predicate or (lambda s, g: s == g))(start, goal):
+        reached = self.goal_predicate or (lambda s, g: s == g)
+        if reached(start, goal):
             # Predicate satisfied at the start node already. reach/toggle
             # (goal_predicate None -> exact match) means the cursor sits at the
             # lattice cell nearest the goal — fixed strides cannot land
@@ -1465,6 +1465,7 @@ class HandBuiltPolicy:
         # Optimistic BFS: every action_delta edge is open unless recorded
         # blocked. Deterministic — actions expanded in sorted order; first
         # discovery of a node wins (shortest path, lowest-id tiebreak).
+        moves = sorted(action_delta.items())
         frontier = deque([start])
         came_from: dict[
             tuple[int, int], tuple[Optional[tuple[int, int]], Optional[int]]
@@ -1472,7 +1473,7 @@ class HandBuiltPolicy:
         found = False
         while frontier:
             node = frontier.popleft()
-            if (self.goal_predicate or (lambda s, g: s == g))(node, goal):
+            if reached(node, goal):
                 found = True
                 break
             if len(came_from) > PLANNER_MAX_NODES:
@@ -1481,10 +1482,9 @@ class HandBuiltPolicy:
                 # stays False so this funnels through the unreachable handler
                 # below exactly like a natural frontier exhaustion (g-315-173).
                 break
-            for a in sorted(action_delta):
+            for a, (di, dj) in moves:
                 if (node, a) in self.blocked_edges:
                     continue
-                di, dj = action_delta[a]
                 nxt = (node[0] + di, node[1] + dj)
                 if nxt not in came_from:
                     came_from[nxt] = (node, a)
