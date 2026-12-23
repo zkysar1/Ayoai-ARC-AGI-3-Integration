@@ -20,8 +20,9 @@ PARITY_DIR = Path(__file__).resolve().parents[2] / "eval" / "parity"
 def recorded_frames(game: str, moves: int) -> list[dict[str, Any]]:
     """The frame before the first move and the one each of the first ``moves`` moves led to.
 
-    ``action_input`` holds the id of the move that led to the frame, 0 (RESET) for the first.
-    The engine's own offline frames read 0 there throughout; the moves are recorded beside them.
+    ``action_input`` holds the move that led to the frame: its id, 0 (RESET) for the first, and
+    the x and y of a click. The engine's own offline frames read 0 there throughout; the moves are
+    recorded beside them.
     """
     frames: list[dict[str, Any]] = []
     with gzip.open(PARITY_DIR / f"{game}.jsonl.gz", "rt", encoding="utf-8") as fh:
@@ -31,7 +32,9 @@ def recorded_frames(game: str, moves: int) -> list[dict[str, Any]]:
                 continue
             if not frames:
                 frames.append({**row["latest"], "action_input": {"id": 0}})
-            frames.append({**row["appended"], "action_input": {"id": GameAction[row["action"]["name"]].value}})
+            move = row["action"]
+            clicked = {axis: move[axis] for axis in ("x", "y") if axis in move}
+            frames.append({**row["appended"], "action_input": {"id": GameAction[move["name"]].value, "data": clicked}})
             if len(frames) > moves:
                 break
     return frames
