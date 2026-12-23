@@ -47,6 +47,8 @@ N_ITERATIONS = 1000
 #     97.7 KiB (g-315-196) and 29.06 ms / 97.6 KiB (g-315-197): the memory
 #     peak is stable + robust; wallclock varies run-to-run, so memory is the
 #     regression signal, not wallclock. rb-1822.)
+#     (2026-12-23, churn compared row by row: 99.5 KiB, and about a quarter of
+#     the earlier time on the same machine: 7.6 -> 2.0 ms, one Linux container.)
 #   signatures.filter_actions    10.0 us wallclock
 #   policy.choose                19.4 us wallclock
 #   policy.decide (ACTION6 path)  904 us wallclock (g-315-104, 2026-05-23):
