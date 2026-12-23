@@ -11,7 +11,8 @@ Per g-315-134-b. Covers the three surfaces:
     ls20 episode (verification outcome 1: "builds a verified axis_map on a
     recorded episode") + consumability by the solver_v0 policy.
 
-All offline — synthetic worlds and a committed recording fixture, no live env.
+All offline — synthetic worlds, and recordings of real games where recordings/
+holds them (it is gitignored: a fresh clone skips those tests); no live env.
 """
 
 from __future__ import annotations
@@ -357,7 +358,7 @@ def test_probe_tolerates_missing_cursor_midprobe() -> None:
 
 def _largest_recorded_ls20_episode():
     """Load the largest single episode (by frame count, guid-deterministic
-    tiebreak) from a committed ls20 solver-v0 recording. Skips if absent."""
+    tiebreak) from a local ls20 solver-v0 recording. Skips if absent."""
     paths = sorted(
         (REPO_ROOT / "recordings").glob("ls20-*.solver-v0.*.recording.jsonl")
     )

@@ -3,10 +3,10 @@
 integration tests (tests/integration/test_solver_v0_pipeline.py).
 
 Real ls20 recordings (recordings/*.recording.jsonl, ~27MB each) are gitignored
-box-local artifacts, so the integration tests SKIP on a fresh checkout / CI.
-This generator emits a SMALL committed fixture -- a handful of 64x64 single-layer
-frames built from hand-made palette values (a bordered background, a fixed
-target, a walking cursor). It is NOT real ls20 game state, so there is no
+box-local artifacts, so a fresh checkout has none for the integration tests to
+replay. This generator emits a SMALL committed fixture -- a handful of 64x64
+single-layer frames built from hand-made palette values (a bordered background, a
+fixed target, a walking cursor). It is NOT real ls20 game state, so there is no
 eval-leakage risk in committing it; it exists only to give the pipeline a
 schema-faithful stream to consume everywhere.
 
