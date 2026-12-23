@@ -34,7 +34,8 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from itertools import chain
+from typing import Any, NamedTuple
 
 from spec_units import (
     BOARD_SIZE,
@@ -82,73 +83,58 @@ def _is_2d(layer: Any) -> bool:
     return isinstance(layer, list) and len(layer) > 0 and isinstance(layer[0], list)
 
 
-def _distinct_values(layer: Sequence[Any]) -> int:
-    seen: set[int] = set()
-    for row in layer:
-        if isinstance(row, list):
-            for cell in row:
-                v = _int_or_none(cell)
-                if v is not None:
-                    seen.add(v)
-    return len(seen)
+def _read_row(row: list[Any]) -> list[int | None]:
+    """The row's cells through ``_int_or_none``. A row of plain ints, as a real frame's are, is returned uncopied."""
+    if set(map(type, row)) <= {int}:
+        return row
+    return [_int_or_none(cell) for cell in row]
 
 
-def _layers_equal(a: Sequence[Any], b: Sequence[Any]) -> bool:
-    if len(a) != len(b):
-        return False
-    for row_a, row_b in zip(a, b):
-        a_is_row, b_is_row = isinstance(row_a, list), isinstance(row_b, list)
-        if a_is_row != b_is_row:
-            return False
-        if not a_is_row:
-            continue
-        if len(row_a) != len(row_b):
-            return False
-        if any(_int_or_none(x) != _int_or_none(y) for x, y in zip(row_a, row_b)):
-            return False
-    return True
+class _Layer(NamedTuple):
+    """One 2D layer and what choosing the seed asks of it, so each layer is read once."""
+
+    cells: list[Any]  # the frame's own layer
+    rows: list[list[int | None] | None]  # its rows through ``_read_row``; None for one that is not a list
+    counts: dict[int, int]  # how many cells hold each value
 
 
-def _mode(layer: Sequence[Any]) -> int:
+def _read_layer(layer: list[Any]) -> _Layer:
+    rows = [_read_row(row) if isinstance(row, list) else None for row in layer]
+    counts = Counter(chain.from_iterable(row for row in rows if row is not None))
+    return _Layer(layer, rows, {v: n for v, n in counts.items() if v is not None})
+
+
+def _mode(counts: Mapping[int, int]) -> int:
     """ArcGridStats.mode: the most frequent value, ties to the smallest; 0 for an empty grid."""
-    counts: Counter[int] = Counter()
-    for row in layer:
-        if isinstance(row, list):
-            for cell in row:
-                v = _int_or_none(cell)
-                if v is not None:
-                    counts[v] += 1
     if not counts:
         return 0
     return min(counts, key=lambda v: (-counts[v], v))
 
 
-def _overlay(distinct: Sequence[list[Any]]) -> list[list[int]]:
+def _overlay(distinct: Sequence[_Layer]) -> list[list[int]]:
     """ArcEpisodeSeedService.overlayLayers: the richest layer is the base; each other layer, richest first,
     fills only the base cells still at the base background with its own non-background content."""
-    ordered = sorted(distinct, key=lambda layer: -_distinct_values(layer))  # stable, as Java's List.sort
-    base = ordered[0]
-    base_bg = _mode(base)
-    backgrounds = [_mode(layer) for layer in ordered]
+    base, *others = sorted(distinct, key=lambda layer: -len(layer.counts))  # stable, as Java's List.sort
+    base_bg = _mode(base.counts)
+    fillers = [(layer.rows, _mode(layer.counts)) for layer in others]
     result: list[list[int]] = []
-    for r, base_row in enumerate(base):
-        base_row_list = base_row if isinstance(base_row, list) else None
-        width = len(base_row_list) if base_row_list is not None else 0
-        out_row: list[int] = []
-        for c in range(width):
-            bv = _int_or_none(base_row_list[c]) if base_row_list is not None else None
-            cell = base_bg if bv is None else bv
-            if cell == base_bg:
-                for li in range(1, len(ordered)):
-                    layer = ordered[li]
-                    src_row = layer[r] if r < len(layer) else None
-                    if not isinstance(src_row, list):
-                        continue
-                    sv = _int_or_none(src_row[c]) if c < len(src_row) else None
-                    if sv is not None and sv != backgrounds[li]:
-                        cell = sv
+    for r, base_row in enumerate(base.rows):
+        out_row = [base_bg if v is None else v for v in base_row or []]
+        # A layer with the base's background and this same row has nothing to add to it.
+        row_fillers = [
+            (row, bg)
+            for rows, bg in fillers
+            if r < len(rows) and (row := rows[r]) is not None and (bg != base_bg or row != base_row)
+        ]
+        if row_fillers:
+            for c, cell in enumerate(out_row):
+                if cell != base_bg:
+                    continue
+                for row, bg in row_fillers:
+                    fill = row[c] if c < len(row) else None
+                    if fill is not None and fill != bg:
+                        out_row[c] = fill
                         break
-            out_row.append(cell)
         result.append(out_row)
     return result
 
@@ -164,16 +150,14 @@ def select_seed_layer(frame: Sequence[Any]) -> list[list[int]] | None:
     if not isinstance(frame, list) or not frame or not _is_2d(frame[0]):
         return None
     fallback: list[list[int]] = frame[0]
-    layers = [layer for layer in frame if _is_2d(layer)]
-    non_padding = [layer for layer in layers if _distinct_values(layer) > 1]
-    if not non_padding:
-        return fallback
-    distinct: list[list[Any]] = []
-    for layer in non_padding:
-        if not any(_layers_equal(layer, kept) for kept in distinct):
+    distinct: list[_Layer] = []
+    for layer in map(_read_layer, filter(_is_2d, frame)):
+        if len(layer.counts) > 1 and all(layer.rows != kept.rows for kept in distinct):
             distinct.append(layer)
+    if not distinct:
+        return fallback
     if len(distinct) == 1:
-        return distinct[0]
+        return distinct[0].cells
     return _overlay(distinct)
 
 
@@ -181,11 +165,10 @@ def _require_board(grid: Sequence[Sequence[int]]) -> list[list[int]]:
     """``grid`` as a BOARD_SIZE x BOARD_SIZE list of ints, or UnitWireError (the cold start installed that many cells)."""
     if len(grid) != BOARD_SIZE or any(not isinstance(row, list) or len(row) != BOARD_SIZE for row in grid):
         raise UnitWireError(f"the unit wire carries a {BOARD_SIZE} x {BOARD_SIZE} board")
-    for row in grid:
-        for cell in row:
-            if _int_or_none(cell) is None:
-                raise UnitWireError("the board holds a cell that is not an int")
-    return [list(row) for row in grid]
+    board = [list(row) for row in grid]
+    if any(None in _read_row(row) for row in board):
+        raise UnitWireError("the board holds a cell that is not an int")
+    return board
 
 
 def hex_rows(layer: Sequence[Sequence[int]]) -> list[str]:
@@ -230,10 +213,15 @@ def cell_update_ops(scope: str, previous: UnitBoard, grid: Sequence[Sequence[int
     """
     board = _require_board(grid)
     max_value = max(0, max(max(row) for row in board))
-    colors = {v: cell_color(v, max_value) for row in board for v in set(row)}
+    colors: dict[int, str] = {}
+    for value in chain.from_iterable(map(set, board)):
+        if value not in colors:
+            colors[value] = cell_color(value, max_value)
     previous_colors: dict[int, str] = {}
     ops: list[UnitOp] = []
     for r, row in enumerate(board):
+        if max_value == previous.max_value and row == previous.values[r]:
+            continue  # the same values under the same maximum: the same colours too
         for c, value in enumerate(row):
             before = previous.values[r][c]
             if before == value:
