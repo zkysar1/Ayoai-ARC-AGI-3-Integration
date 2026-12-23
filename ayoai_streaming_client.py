@@ -614,8 +614,9 @@ class AyoaiStreamingClient:
         return headers
 
     def _frame_attributes(self, frame: FrameData, pending_decision: bool) -> dict[str, Any]:
-        """The attributes of one frame (integration-design.md §3.2): the operations wire sends them as
-        they are and the unit wire sends them on the game-state unit with `frame` replaced by `grid`."""
+        """The attributes of one frame (integration-design.md §3.2) that both wires send. Each wire adds the
+        board itself: the operations wire puts `frame` first (every layer, as JSON text) and the unit wire
+        puts `grid` last (the final layer, as hex rows)."""
         state_name = (
             frame.state.value
             if isinstance(frame.state, GameState)
@@ -642,10 +643,8 @@ class AyoaiStreamingClient:
         )
 
         attributes: dict[str, Any] = {
-            # 3D grid → JSON-string. Cheap shape introspection lives in
-            # the three int siblings below so the AyoAI side doesn't need
-            # to re-parse just to index.
-            "frame": json.dumps(frame.frame, separators=(",", ":")),
+            # Cheap shape introspection, so the AyoAI side doesn't need to
+            # parse the grid just to index.
             "frame_layers": len(frame.frame),
             "frame_rows": len(frame.frame[0]) if frame.frame else 0,
             "frame_cols": (
@@ -687,7 +686,10 @@ class AyoaiStreamingClient:
         re-parsing. available_actions is a CSV per §3.2 — the AyoAI side
         splits on comma.
         """
-        attributes = self._frame_attributes(frame, pending_decision)
+        attributes = {
+            "frame": json.dumps(frame.frame, separators=(",", ":")),
+            **self._frame_attributes(frame, pending_decision),
+        }
 
         return {
             "ayoServerKey": self.ayo_server_key,

@@ -150,6 +150,25 @@ def test_the_game_state_unit_carries_the_operations_wire_attributes_with_a_grid_
     }
     assert unit_attributes["grid"] == hex_rows(frame.frame[-1])
     assert "frame" not in unit_attributes
+    # The order of the keys is part of what is sent.
+    assert list(legacy_attributes) == ["frame", *(k for k in unit_attributes if k != "grid")]
+    assert list(unit_attributes)[-1] == "grid"
+
+
+def test_only_the_operations_wire_serializes_the_whole_frame(monkeypatch: pytest.MonkeyPatch) -> None:
+    dumped: list[Any] = []
+    dumps = json.dumps
+
+    def counting(obj: Any, **kwargs: Any) -> str:
+        dumped.append(obj)
+        return dumps(obj, **kwargs)
+
+    monkeypatch.setattr(json, "dumps", counting)
+    frame = _frame({(2, 3): 6}, x=3, y=2)
+    _client(_Session(), unit_wire_scope=SCOPE).send_add(frame)
+    assert not any(obj is frame.frame for obj in dumped)
+    _client(_Session()).send_add(frame)
+    assert sum(obj is frame.frame for obj in dumped) == 1
 
 
 def test_the_second_report_sends_only_what_changed_and_updates_the_game_state() -> None:

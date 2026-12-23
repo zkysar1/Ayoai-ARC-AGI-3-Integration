@@ -100,6 +100,37 @@ def test_several_layers_overlay_with_the_richest_as_the_base() -> None:
     assert select_seed_layer([other, base]) == [[7, 1], [2, 0]]
 
 
+def test_a_layer_that_repeats_the_bases_row_still_shields_it_from_poorer_layers() -> None:
+    base = [[0, 0, 1], [0, 2, 3]]  # 4 distinct values, background 0
+    poorer = [[0, 5, 0], [0, 0, 0]]  # 2 distinct values, background 0
+    assert select_seed_layer([base, poorer]) == [[0, 5, 1], [0, 2, 3]]
+    # The base's row 0 again, but on background 1: here its zeros are content, so they fill the base's zeros
+    # first and the poorer layer's 5 is never reached.
+    same_row = [[0, 0, 1], [1, 1, 2]]
+    assert select_seed_layer([base, same_row, poorer]) == base
+    # On the base's own background the repeated row adds nothing, and the search goes on to the poorer layer.
+    same_row_same_background = [[0, 0, 1], [0, 0, 2]]
+    assert select_seed_layer([base, same_row_same_background, poorer]) == [[0, 5, 1], [0, 2, 3]]
+
+
+def test_of_two_equally_rich_layers_the_first_is_the_base() -> None:
+    first, second = [[0, 1], [2, 0]], [[0, 3], [4, 0]]
+    assert select_seed_layer([first, second]) == first
+    assert select_seed_layer([second, first]) == second
+
+
+def test_cells_and_rows_that_hold_no_int_read_as_the_background() -> None:
+    base = [[0, None, 1], [0, 2, True], [0, 3, 0]]
+    other = [[0, 4, 0], ["x", 0, 4], None]
+    assert select_seed_layer([base, other]) == [[0, 4, 1], [0, 2, 4], [0, 3, 0]]
+
+
+def test_a_layer_smaller_than_the_base_fills_only_the_cells_it_has() -> None:
+    base = [[0, 1, 0], [2, 0, 0]]
+    assert select_seed_layer([base, [[4, 0], [0, 4]]]) == [[4, 1, 0], [2, 4, 0]]
+    assert select_seed_layer([base, [[0, 0, 4]]]) == [[0, 1, 4], [2, 0, 0]]
+
+
 def test_the_seed_is_not_always_the_final_layer() -> None:
     final = [[0, 0], [0, 4]]
     richer = [[0, 1], [2, 3]]
