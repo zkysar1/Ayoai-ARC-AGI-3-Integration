@@ -8,11 +8,12 @@ Per g-315-134-b. Covers the three surfaces:
   - CalibrationProbe: the ACTIVE driver (issues each move-action k=2x via a
     synthetic world, deferred-observe accumulation, lifecycle, cursor-None).
   - calibrate_from_recording: OFFLINE replay calibration on a REAL recorded
-    ls20 episode (verification outcome 1: "builds a verified axis_map on a
+    episode (verification outcome 1: "builds a verified axis_map on a
     recorded episode") + consumability by the solver_v0 policy.
 
-All offline — synthetic worlds, and recordings of real games where recordings/
-holds them (it is gitignored: a fresh clone skips those tests); no live env.
+All offline — synthetic worlds, the first moves of a recorded game the repo holds,
+and ls20 recordings where recordings/ has them (it is gitignored: a fresh clone
+skips those tests); no live env.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -34,6 +36,7 @@ from solver_v2.calibration import (
     dominant_displacement,
     move_actions_from,
 )
+from tests.fixtures.recorded_games import recorded_frames
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -377,14 +380,21 @@ def _largest_recorded_ls20_episode():
     return [f for f in frames if f.get("guid") == top_guid]
 
 
-def test_calibrate_from_recording_builds_verified_axis_map() -> None:
+@pytest.fixture(params=["ar25", "local ls20"])
+def recorded_episode(request: pytest.FixtureRequest) -> list[dict[str, Any]]:
+    """One recorded episode: the first moves of a game the repo holds, or a local ls20 one."""
+    if request.param == "local ls20":
+        return _largest_recorded_ls20_episode()
+    return recorded_frames(request.param, moves=40)
+
+
+def test_calibrate_from_recording_builds_verified_axis_map(recorded_episode: list[dict[str, Any]]) -> None:
     """g-315-134-b outcome 1: the calibration builder produces a STRUCTURED,
     reliability-gated axis_map from a real recorded episode. Asserts the map is
     well-formed, covers only simple move-actions (RESET/ACTION6 excluded), every
     vector has >=1 observation, and at least one axis is calibrated reliable —
     i.e. real control signal was extracted from real data."""
-    episode = _largest_recorded_ls20_episode()
-    am = calibrate_from_recording(episode)
+    am = calibrate_from_recording(recorded_episode)
 
     assert isinstance(am, AxisMap)
     assert am.vectors, "no move-action displacements observed in the episode"
@@ -406,18 +416,26 @@ def test_calibrate_from_recording_builds_verified_axis_map() -> None:
     assert am.vertical_blocked is (not has_v)
 
 
-def test_recording_axis_map_is_consumable_by_policy() -> None:
+def test_a_recorded_game_shows_which_moves_go_up_and_down() -> None:
+    """ar25's ACTION1 moves the cursor three rows up and ACTION2 three rows down: each
+    displacement is credited to the move that led to it, on its axis, with its sign."""
+    vectors = calibrate_from_recording(recorded_frames("ar25", moves=40)).vectors
+    for action, rows in ((1, -3.0), (2, 3.0)):
+        assert vectors[action].reliable
+        assert (vectors[action].mean_dr, vectors[action].mean_dc) == pytest.approx((rows, 0.0))
+
+
+def test_recording_axis_map_is_consumable_by_policy(recorded_episode: list[dict[str, Any]]) -> None:
     """The recording-derived axis_map round-trips into the solver_v0 policy
     (outcome 1 <-> outcome 2 seam): fed as policy.axis_map with a seed_target,
     choose() runs the v2 directed path and returns a LEGAL action — no crash,
     no illegal id."""
-    episode = _largest_recorded_ls20_episode()
-    am = calibrate_from_recording(episode)
+    am = calibrate_from_recording(recorded_episode)
 
     # Use the first/opening frame's features so the policy has a real grid.
     from solver_v0.perception import extract
 
-    first = episode[0]
+    first = recorded_episode[0]
     features = extract(
         first["frame"],
         available_actions=first.get("available_actions", []),
