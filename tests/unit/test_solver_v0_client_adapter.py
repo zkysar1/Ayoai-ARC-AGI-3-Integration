@@ -3,7 +3,8 @@
 Tests cover the three concrete adapters:
 - LiveAdapter (env-guard refusal per guard-013, no live calls)
 - MockServerAdapter (scripted-queue determinism)
-- RecordingReplayAdapter (bundled ls20 recording fixture)
+- RecordingReplayAdapter (small recordings the tests write, and real ones where
+  recordings/ holds them: it is gitignored, so a fresh clone skips those two)
 Plus a protocol-conformance check across all three.
 
 All tests are offline - no network, no live ARC env.
@@ -195,7 +196,7 @@ def test_recording_replay_seeds_history_real_ls20() -> None:
     is the direct guard against the g-315-116 regression.
 
     The recording lives under the repo's gitignored recordings/ dir, so this
-    test skips when it is absent (CI / fresh checkout). The portable mechanism
+    test skips when it is absent (a fresh checkout). The portable mechanism
     guard that always runs is test_recording_replay_history_breaks_cold_start
     below.
     """

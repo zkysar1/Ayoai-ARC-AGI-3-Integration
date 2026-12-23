@@ -439,6 +439,28 @@ def test_the_same_tree_served_every_tick_is_read_once(mock_ayoai_server: Any, ad
     assert first.provenance["bt_leaves"] == 5
 
 
+def test_each_move_is_traced_in_the_tree_it_came_with(mock_ayoai_server: Any, adapter: Any) -> None:
+    # The adapter keeps the last tree that came as text, so as not to read the same text again (above). Whatever is
+    # served in between, a move must never be traced in that tree when it came with another one, or with none.
+    text = json.dumps(_tree(_leaf("ACTION1", "in-the-text")))
+    other = json.dumps(_tree(_leaf("ACTION1", "in-another-text")))
+    an_object = _tree(_leaf("ACTION1", "in-the-object"))
+    unreadable = json.dumps(_tree({"nodeType": "Goal", "name": "g"}))
+    served = [
+        (text, "in-the-text"), (an_object, "in-the-object"), (text, "in-the-text"),
+        (other, "in-another-text"), (other, "in-another-text"), ("prose, no tree", None),
+        (unreadable, "Java-only"), (unreadable, "Java-only"), (text, "in-the-text"),
+    ]
+    for reasoning, _ in served:
+        mock_ayoai_server.add_response(_reply("ACTION1", reasoning=reasoning))
+    for i, (_, where) in enumerate(served):
+        provenance = adapter.choose_action(_frame()).provenance
+        if where == "Java-only":
+            assert where in provenance["bt_error"] and "bt_node_id" not in provenance, i
+        else:
+            assert provenance.get("bt_node_id") == where and "bt_error" not in provenance, i
+
+
 # ---------- the adapter is the client for everything else ---------- #
 
 

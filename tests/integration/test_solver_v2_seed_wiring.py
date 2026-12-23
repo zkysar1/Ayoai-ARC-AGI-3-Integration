@@ -18,17 +18,28 @@ Asserts:
   - Open session -> BitNetSeedProvider with the /ArcEpisodeSeed endpoint
     derived from streaming_url (single source of truth, no port literal) and
     the AYOAI-API-KEY forwarded -> adapter's oracle is REPLACED.
+
+``main.build_v3_refiner_seed_provider`` (--use-refiner, g-355-13), which wraps
+that provider in the skill library, is pinned at the end of the file.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
 from ayoai_client import AyoaiSessionInfo
-from main import build_v2_seed_provider
+from main import build_v2_seed_provider, build_v3_refiner_seed_provider
+from solver_v2.episode import OBJECTIVE_ALIGN_TO_CELL, EpisodeContext, EpisodePrior
+from solver_v2.refiner import EpisodeRecord, SkillLibrary, frame_signature
 from solver_v2.seed_provider import (
     BitNetSeedProvider,
     DeterministicOracleSeedProvider,
 )
 from solver_v2.streaming_adapter import SolverV2StreamingAdapter
+from structs import FrameData, GameState
 
 _HOST = "ec2-test.example.com"
 _STREAMING_URL = f"https://{_HOST}:8787/AyoStreamingUpdates"
@@ -113,3 +124,77 @@ def test_adapter_keeps_oracle_when_no_session() -> None:
     )
     assert isinstance(adapter.seed_provider, DeterministicOracleSeedProvider)
     assert adapter.seed_provider.SEED_SOURCE == "deterministic-oracle"
+
+
+# ---------- --use-refiner: the same provider behind the skill library ---------- #
+
+
+def _episode() -> EpisodeContext:
+    """An opening frame with one rare cell, so the inner prior has a goal cell a skill can refine."""
+    return EpisodeContext(
+        episode_id=1,
+        game_class="ls20",
+        available_actions=(1, 2, 3, 4),
+        boundary_reason="initial-episode",
+        frame=FrameData(
+            game_id="ls20-test",
+            frame=[[[0, 0, 0], [0, 0, 0], [0, 5, 0]]],
+            state=GameState.NOT_FINISHED,
+            score=0,
+            guid="g-1",
+        ),
+    )
+
+
+class _CornerOracle(DeterministicOracleSeedProvider):
+    """Puts the goal in a corner, so its priors cannot be taken for those of another provider."""
+
+    def seed(self, ctx: EpisodeContext) -> EpisodePrior:
+        return replace(super().seed(ctx), goal_cell=(0, 2))
+
+
+def _library_file(directory: Path) -> Path:
+    """A library with one skill, won often enough on that opening frame to be trusted."""
+    episode = _episode()
+    assert episode.frame is not None
+    signature = frame_signature(episode.frame.frame, episode.available_actions)
+    library = SkillLibrary()
+    for _ in range(4):
+        library.observe(EpisodeRecord(signature, OBJECTIVE_ALIGN_TO_CELL, won=True))
+    path = directory / "skill_library.json"
+    library.save(path)
+    return path
+
+
+@pytest.mark.parametrize("named_by", ["the-caller", "the-environment"])
+def test_the_refiner_wrapper_consults_the_library_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named_by: str
+) -> None:
+    """A trusted skill in the file refines the inner prior. main.py names no file, so
+    SOLVER_V2_SKILL_LIBRARY (default_library_path) says which one a run reads."""
+    path = _library_file(tmp_path)
+    inner = _CornerOracle()
+    if named_by == "the-caller":
+        provider = build_v3_refiner_seed_provider(inner, library_path=path)
+    else:
+        monkeypatch.setenv("SOLVER_V2_SKILL_LIBRARY", str(path))
+        provider = build_v3_refiner_seed_provider(inner)
+    assert provider is not None
+    prior = provider.seed(_episode())
+    assert (prior.seed_source, prior.objective) == ("refiner", OBJECTIVE_ALIGN_TO_CELL)
+    assert prior.goal_cell == (0, 2)
+
+
+def test_the_refiner_wrapper_with_no_library_file_changes_nothing(tmp_path: Path) -> None:
+    """A first run has no library yet: every prior is the inner provider's own."""
+    inner = _CornerOracle()
+    provider = build_v3_refiner_seed_provider(inner, library_path=tmp_path / "missing.json")
+    assert provider is not None
+    prior = provider.seed(_episode())
+    assert prior == inner.seed(_episode())
+    assert prior.goal_cell == (0, 2)
+
+
+def test_the_refiner_wrapper_has_nothing_to_wrap_without_a_session(tmp_path: Path) -> None:
+    """No session, no inner provider: None, and the adapter keeps its oracle."""
+    assert build_v3_refiner_seed_provider(None, library_path=tmp_path / "missing.json") is None

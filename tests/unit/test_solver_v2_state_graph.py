@@ -1,13 +1,14 @@
 """Unit + offline-faithful-replay tests for solver_v2/state_graph.py (g-315-230).
 
 Offline-replay FIRST (the goal's mandated order, rb-1988): replay a recorded
-ls20 frame stream into the FrameProcessor and assert HUD cells are masked,
-non-HUD structure survives, the hash is deterministic, and node-revisit dedup
-fires. Then synthetic unit tests pin the state-distinguishing hash (the rb-2046
-fix: same cursor cell + different block config => DIFFERENT node) and every
+ls20 frame stream into the FrameProcessor and assert the hash is deterministic,
+non-HUD structure survives and the HUD mask stays within its cap, then run the
+whole explorer over it. Those two tests need a solver-v2 recording in recordings/,
+which is gitignored: a fresh clone skips them. Then synthetic unit tests pin HUD
+masking, the state-distinguishing hash (the rb-2046 fix: same cursor cell +
+different block config => DIFFERENT node), node-revisit dedup and every
 StateGraphExplorer mechanism (Algorithm 1 selection, displacement learning,
-blocked-edge prune, score-delta replay, curtailment fallback, seeded
-determinism).
+blocked-edge prune, score-delta replay, curtailment fallback, determinism).
 """
 
 from __future__ import annotations

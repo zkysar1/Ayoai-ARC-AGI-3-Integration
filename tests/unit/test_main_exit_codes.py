@@ -20,11 +20,11 @@ Two tests, deliberately different in kind:
      `sys.exit(main())` plumbing end to end. Hermetic — 127.0.0.1:9 refuses
      instantly, so there is no network dependency and no ARC rate-limit cost.
 
-  2. A STRUCTURAL test that walks main()'s AST and asserts no `return` inside
-     it is bare. This is the durable guard: the functional test covers ONE
-     path, but the defect class is "someone adds a new abort path and writes a
-     bare `return`". There are 7 such paths today; test 1 can only ever reach
-     the first one.
+  2. A STRUCTURAL test that walks the AST of every main.py function that returns
+     an exit code (main() and _play(), which holds the abort paths) and asserts
+     no `return` inside them is bare. This is the durable guard: the functional
+     test covers ONE path, but the defect class is "someone adds a new abort
+     path and writes a bare `return`".
 
 Verified before trusting these (guard-1475 — prove a regression test fails with
 the fix removed): with `sys.exit(main())` reverted to `main()`, the functional
@@ -53,9 +53,9 @@ _EXIT_ARC_UPSTREAM = 2
 def test_main_exits_nonzero_when_arc_upstream_unreachable(tmp_path: Path) -> None:
     """The real entry point must surface an unreachable ARC API as a non-zero code.
 
-    127.0.0.1:9 (discard) refuses immediately, so this drives main()'s first
-    abort path — `requests.exceptions.RequestException` -> EXIT_ARC_UPSTREAM —
-    without touching the network or consuming an ARC scorecard. It runs from an
+    127.0.0.1:9 (discard) refuses immediately, so this drives the abort path for
+    an ARC API that is down — `requests.exceptions.RequestException` ->
+    EXIT_ARC_UPSTREAM — without touching the network or consuming an ARC scorecard. It runs from an
     empty directory: main.py loads .env from the working directory over the
     environment below, and writes logs.log there.
     """
@@ -97,11 +97,28 @@ def _main_function_node() -> ast.FunctionDef:
     raise AssertionError("main() not found in main.py")
 
 
+def _functions_that_return_an_int() -> list[ast.FunctionDef]:
+    """main.py's top-level `-> int` functions: main() and what it takes its exit code from.
+
+    Read from the annotations and not named here: the abort paths moved from
+    main() to _play() once, and a guard that named main() went on passing over a
+    body with none of them in it.
+    """
+    tree = ast.parse(_MAIN_PY.read_text(encoding="utf-8"))
+    return [
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+        and node.returns is not None
+        and ast.unparse(node.returns) == "int"
+    ]
+
+
 def _returns_directly_inside(fn: ast.FunctionDef) -> list[ast.Return]:
     """Every `return` lexically in `fn`, EXCLUDING nested function bodies.
 
     A nested helper is allowed to `return` bare — it is not a process exit
-    path. Only main()'s own returns become the exit code.
+    path. Only the function's own returns become the exit code.
     """
     found: list[ast.Return] = []
 
@@ -118,21 +135,37 @@ def _returns_directly_inside(fn: ast.FunctionDef) -> list[ast.Return]:
 
 
 def test_no_bare_return_in_main() -> None:
-    """No abort path in main() may `return` without a code.
+    """No abort path of main.py may `return` without a code.
 
-    This is the guard that scales: the functional test above can only reach
-    main()'s FIRST abort path, but a bare `return` added to any of the others
-    silently reintroduces the exit-0 defect on that path alone. A partially
-    truthful exit code is worse than a uniformly untruthful one, because a
-    caller that learns to trust it gets misled by whichever path was missed.
+    This is the guard that scales: the functional test above reaches ONE abort
+    path, but a bare `return` added to any of the others silently reintroduces
+    the exit-0 defect on that path alone. A partially truthful exit code is worse
+    than a uniformly untruthful one, because a caller that learns to trust it
+    gets misled by whichever path was missed.
     """
-    fn = _main_function_node()
-    bare = [r for r in _returns_directly_inside(fn) if r.value is None]
+    returns = [
+        (fn.name, r)
+        for fn in _functions_that_return_an_int()
+        for r in _returns_directly_inside(fn)
+    ]
+    aborts = [
+        r
+        for _, r in returns
+        if isinstance(r.value, ast.Name) and r.value.id.startswith("EXIT_")
+    ]
+    assert aborts, (
+        "no `-> int` function of main.py returns an EXIT_* constant: the abort "
+        "paths have moved, and this test checks nothing. Point it at them."
+    )
+    bare = [
+        f"{name}() line {r.lineno}"
+        for name, r in returns
+        if r.value is None or ast.unparse(r.value) == "None"
+    ]
     assert not bare, (
-        "bare `return` in main() at line(s) "
-        + ", ".join(str(r.lineno) for r in bare)
-        + " — a bare return makes that abort path exit 0, so a failed run "
-        "reports success. Return one of the EXIT_* constants instead."
+        "`return` without a code in " + ", ".join(bare)
+        + " — that makes the abort path exit 0, so a failed run reports "
+        "success. Return one of the EXIT_* constants instead."
     )
 
 
