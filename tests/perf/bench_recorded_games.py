@@ -2,7 +2,8 @@
 
 For a change that should make a move cheaper and alter nothing else: run this before and after.
 The digests must be the same (they cover every move with its reasoning and provenance, and the body
-of every report), and the times show the gain. Compare times only from the same, quiet machine.
+of every report but its time stamp), and the times show the gain. Compare times only from the same,
+quiet machine.
 
     .venv/bin/python tests/perf/bench_recorded_games.py                # the first 200 moves of each game
     .venv/bin/python tests/perf/bench_recorded_games.py --moves 2001   # every recorded move
