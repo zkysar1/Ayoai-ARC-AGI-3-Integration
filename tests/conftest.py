@@ -1,10 +1,15 @@
 import logging
 import os
 
+import dotenv
 import pytest
 
 from structs import FrameData, GameState
 from tests.fixtures.mock_ayoai_server import MockAyoaiServer
+
+# main.py loads .env over the environment when it is imported, and test modules import it.
+# A developer's keys and switches must not decide what the tests see, so nothing is loaded.
+dotenv.load_dotenv = lambda *args, **kwargs: False
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -55,27 +60,6 @@ def sample_frame():
         state=GameState.NOT_FINISHED,
         score=5,
     )
-
-
-@pytest.fixture
-def use_env_vars(monkeypatch):
-    try:
-        from dotenv import load_dotenv
-
-        load_dotenv()
-    except ImportError:
-        pass
-
-    if not os.environ.get("ARC_API_KEY"):
-        monkeypatch.setenv("ARC_API_KEY", "test-key")
-    if not os.environ.get("OPENAI_API_KEY"):
-        monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
-    if not os.environ.get("SCHEME"):
-        monkeypatch.setenv("SCHEME", "https")
-    if not os.environ.get("HOST"):
-        monkeypatch.setenv("HOST", "three.arcprize.org")
-    if not os.environ.get("PORT"):
-        monkeypatch.setenv("PORT", "443")
 
 
 @pytest.fixture
