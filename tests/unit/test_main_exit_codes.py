@@ -50,12 +50,14 @@ _EXIT_OK = 0
 _EXIT_ARC_UPSTREAM = 2
 
 
-def test_main_exits_nonzero_when_arc_upstream_unreachable() -> None:
+def test_main_exits_nonzero_when_arc_upstream_unreachable(tmp_path: Path) -> None:
     """The real entry point must surface an unreachable ARC API as a non-zero code.
 
     127.0.0.1:9 (discard) refuses immediately, so this drives main()'s first
     abort path — `requests.exceptions.RequestException` -> EXIT_ARC_UPSTREAM —
-    without touching the network or consuming an ARC scorecard.
+    without touching the network or consuming an ARC scorecard. It runs from an
+    empty directory: main.py loads .env from the working directory over the
+    environment below, and writes logs.log there.
     """
     env = os.environ.copy()
     env.update(
@@ -67,8 +69,8 @@ def test_main_exits_nonzero_when_arc_upstream_unreachable() -> None:
         }
     )
     proc = subprocess.run(
-        [sys.executable, "main.py", "--game", "ls20-test"],
-        cwd=str(_REPO_ROOT),
+        [sys.executable, str(_MAIN_PY), "--game", "ls20-test"],
+        cwd=str(tmp_path),
         capture_output=True,
         text=True,
         timeout=120,

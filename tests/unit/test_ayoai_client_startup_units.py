@@ -351,11 +351,12 @@ def test_unit_wire_flags_refuse_an_unknown_lane_rather_than_default_it() -> None
         unit_wire_flags(None, None, lane="staging", **_USABLE)
 
 
-def _run_main_until_the_arc_api_is_unreachable(lane: str, *extra: str) -> str:
+def _run_main_until_the_arc_api_is_unreachable(cwd: Path, lane: str, *extra: str) -> str:
     """Drive the real entry point up to its first network call and return its log.
 
     127.0.0.1:9 refuses at once, so main() resolves its arguments, builds the startup units and stops at the ARC
-    API without opening a scorecard or an AyoAI session.
+    API without opening a scorecard or an AyoAI session. Pass an empty cwd: main.py loads .env from there over the
+    environment below, and writes logs.log there.
     """
     # main.py refuses --use-port-client without the optional [offline] extra, so skip where the other tests skip.
     pytest.importorskip("arcengine")
@@ -370,8 +371,8 @@ def _run_main_until_the_arc_api_is_unreachable(lane: str, *extra: str) -> str:
         }
     )
     proc = subprocess.run(
-        [sys.executable, "main.py", "--game", "ls20-test", "--use-solver-v2", "--use-port-client", *extra],
-        cwd=str(_REPO_ROOT),
+        [sys.executable, str(_REPO_ROOT / "main.py"), "--game", "ls20-test", "--use-solver-v2", "--use-port-client", *extra],
+        cwd=str(cwd),
         capture_output=True,
         text=True,
         timeout=120,
@@ -383,17 +384,17 @@ def _run_main_until_the_arc_api_is_unreachable(lane: str, *extra: str) -> str:
     return proc.stdout + proc.stderr
 
 
-def test_main_uses_the_unit_wire_by_default_on_both_lanes() -> None:
-    dev = _run_main_until_the_arc_api_is_unreachable("dev")
+def test_main_uses_the_unit_wire_by_default_on_both_lanes(tmp_path: Path) -> None:
+    dev = _run_main_until_the_arc_api_is_unreachable(tmp_path, "dev")
     assert "Startup units:" in dev and "Unit wire:" in dev
-    prod = _run_main_until_the_arc_api_is_unreachable("prod")
+    prod = _run_main_until_the_arc_api_is_unreachable(tmp_path, "prod")
     assert "Startup units:" in prod and "Unit wire:" in prod
 
 
-def test_main_escapes_back_to_the_operations_wire_on_the_dev_lane() -> None:
-    no_units = _run_main_until_the_arc_api_is_unreachable("dev", "--no-startup-units")
+def test_main_escapes_back_to_the_operations_wire_on_the_dev_lane(tmp_path: Path) -> None:
+    no_units = _run_main_until_the_arc_api_is_unreachable(tmp_path, "dev", "--no-startup-units")
     assert "Startup units:" not in no_units and "Unit wire:" not in no_units
-    units_only = _run_main_until_the_arc_api_is_unreachable("dev", "--no-unit-updates")
+    units_only = _run_main_until_the_arc_api_is_unreachable(tmp_path, "dev", "--no-unit-updates")
     assert "Startup units:" in units_only and "Unit wire:" not in units_only
 
 
