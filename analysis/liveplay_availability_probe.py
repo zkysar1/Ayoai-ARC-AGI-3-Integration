@@ -32,10 +32,6 @@ if r.status_code == 200:
         data = r.json()
         n = len(data) if isinstance(data, list) else len(data.get("games", []))
         print(f"PROBE: AUTHENTICATED — {n} games available")
-        # show only game IDs (public identifiers), capped, never full payload
-        ids = [g.get("game_id") if isinstance(g, dict) else str(g)
-               for g in (data if isinstance(data, list) else data.get("games", []))][:5]
-        print(f"PROBE: sample game_ids: {ids}")
     except Exception as e:
         print(f"PROBE: 200 but JSON parse failed: {type(e).__name__}")
 elif r.status_code in (401, 403):

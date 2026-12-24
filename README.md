@@ -23,7 +23,7 @@ It plays `ls20` from `environment_files/` through the local solver and prints on
 uv run main.py --game <game_id> --random
 ```
 
-`<game_id>` is a full id: four letters or digits, a dash and eight hex digits. Pass only one you were given, never the short name of step 1: for an id the API does not know, `main.py` prints every game id, the sealed exam games included ([HOUSE_RULES.md](HOUSE_RULES.md), rule 4). `--random` plays a uniform-random baseline and needs no Ayoai key.
+`<game_id>` is a full id: four letters or digits, a dash and eight hex digits. The short name of step 1 is not enough. For an id the API does not know, `main.py` plays nothing and lists the games the API does know, without the sealed exam games ([HOUSE_RULES.md](HOUSE_RULES.md), rule 4). `--random` plays a uniform-random baseline and needs no Ayoai key.
 
 **3. Use a hosted Ayoai mind (memory across games).** Hosted minds are not self-serve yet. Create an account at [ayoai.com/account](https://ayoai.com/account) and email [zak@ayoai.com](mailto:zak@ayoai.com) to try one; we set up the first few by hand. The client reads the key from `AYOAI_API_KEY`. The ARC Prize 2026 scored evaluation runs offline with no internet access, so a hosted mind is for development and research runs, not for a scored Kaggle submission.
 
@@ -44,7 +44,7 @@ Without the last three, `main.py` looks for the API at `http://localhost:8001`. 
 
 ## Playing through the API
 
-Pass only a game id you were given; step 2 of the [Quickstart](#quickstart) says why.
+`--game` takes a full game id, as in step 2 of the [Quickstart](#quickstart).
 
 These options decide who picks the moves. The solvers on this machine are baselines to compare AyoAI with.
 

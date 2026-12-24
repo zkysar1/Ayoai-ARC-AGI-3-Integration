@@ -414,6 +414,7 @@ class _FakeArcade:
 
     def __init__(self) -> None:
         self.made: list[str] = []
+        self.available_environments: list[Any] = []
 
     def make(self, game: str) -> str:
         self.made.append(game)
