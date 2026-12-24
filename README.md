@@ -48,21 +48,23 @@ Without the last three, `main.py` looks for the API at `http://localhost:8001`. 
 
 These options decide who picks the moves. The solvers on this machine are baselines to compare AyoAI with.
 
-| Options | Who picks the moves | AyoAI session |
-|---|---|---|
-| none | AyoAI | yes |
-| `--use-solver-v2 --use-port-client` | AyoAI: the session's "vessel". Needs the `offline` extra | yes |
-| `--use-solver-v2 --use-port-client --oracle` | `kaggle_salvage/my_agent.py`, on this machine. Needs the `offline` extra | yes |
-| `--use-solver-v2` | `solver_v2/`, on this machine. It asks AyoAI for each episode's goal | yes |
-| `--use-solver-v0` | `solver_v0/`, on this machine | no |
-| `--random` | a uniform-random picker, on this machine | no |
-| `--mock-url <url>` | whatever answers at that URL, such as the mock server in `tests/fixtures/` | no |
+| Options | Who picks the moves | Name | AyoAI session |
+|---|---|---|---|
+| none | AyoAI | `ayoai` | yes |
+| `--use-solver-v2 --use-port-client` | AyoAI: the session's "vessel". Needs the `offline` extra | `vessel` | yes |
+| `--use-solver-v2 --use-port-client --oracle` | `kaggle_salvage/my_agent.py`, on this machine. Needs the `offline` extra | `port` | yes |
+| `--use-solver-v2` | `solver_v2/`, on this machine. It asks AyoAI for each episode's goal | `solver-v2` | yes |
+| `--use-solver-v0` | `solver_v0/`, on this machine | `solver-v0` | no |
+| `--random` | a uniform-random picker, on this machine | `random` | no |
+| `--mock-url <url>` | whatever answers at that URL, such as the mock server in `tests/fixtures/` | `mock` | no |
+
+The scorecard is tagged `game_loop` and with that name. The recording's file name has it as `<solver>`, unless `--solver-name` puts another one there. Until 24 December 2026 every scorecard was tagged `random_picker` instead, whoever picked the moves.
 
 All of them play through the ARC-AGI-3 API and need the setup above. A session also needs an AyoAI key in `AYOAI_API_KEY`.
 
 A game ends when it is won or its action budget is used up (`--max-actions`, 2,000 by default). `GAME_OVER` ends one attempt at a level: the loop answers it with RESET and plays on.
 
-Each run leaves a recording, `<game>.<solver>.<level>.<guid>.recording.jsonl`, and its log, `<game>.<guid>.logs.log`, in the directory named by `RECORDINGS_DIR`, or in the current one. `--no-record` turns both off. `logs.log` holds the last run only. `--tags "experiment,v1.0"` adds tags to the scorecard, and `uv run main.py --help` lists every option.
+Each run leaves a recording, `<game>.<solver>.<level>.<guid>.recording.jsonl`, and its log, `<game>.<guid>.logs.log`, in the directory named by `RECORDINGS_DIR`, or in the current one. `--no-record` turns both off. `logs.log` holds the last run only. `--tags "experiment,v1.0"` adds more tags to the scorecard, and `uv run main.py --help` lists every option.
 
 ## Offline play
 

@@ -622,6 +622,20 @@ def _artifact_label(game: str) -> str:
     return "heldout" if game.split("-")[0] in heldout_ids() else game
 
 
+def _decider_name(args: argparse.Namespace) -> str:
+    """Who picks this run's moves, by the options alone: a tag of its scorecard, and the
+    solver segment of its recording's file name unless --solver-name gives another."""
+    return (
+        "solver-v0" if args.use_solver_v0
+        else "vessel" if args.vessel_decides
+        else "port" if args.use_port_client
+        else "solver-v2" if args.use_solver_v2
+        else "random" if args.random
+        else "mock" if args.mock_url
+        else "ayoai"
+    )
+
+
 def _attach_run_log(label: str, guid: str, like: logging.Handler) -> str:
     """Give this run its own log file beside its recording (g-376-152).
 
@@ -676,7 +690,11 @@ def _play(server_stop: RunServerStop) -> int:
         "-t",
         "--tags",
         type=str,
-        help="Comma-separated list of tags for the scorecard (e.g., 'experiment,v1.0')",
+        help=(
+            "Comma-separated list of tags for the scorecard (e.g., 'experiment,v1.0'). "
+            "They follow the two it always has: game_loop and the name of whoever picks "
+            "the moves (README.md, Playing through the API)"
+        ),
         default=None,
     )
     parser.add_argument(
@@ -1377,11 +1395,12 @@ def _play(server_stop: RunServerStop) -> int:
 
     logger.info(f"Selected game: {args.game}")
 
-    # Prepare tags for scorecard
-    tags = ["game_loop", "random_picker"]
+    # Prepare tags for scorecard. The second says who picks the moves, whatever --solver-name says.
+    tags = ["game_loop", _decider_name(args)]
     if args.tags:
         user_tags = [tag.strip() for tag in args.tags.split(",")]
         tags.extend(user_tags)
+    tags = list(dict.fromkeys(tags))  # each once: --tags may name the decider as well
 
     # Open scorecard
     logger.info("Opening scorecard...")
@@ -1855,15 +1874,7 @@ def _play(server_stop: RunServerStop) -> int:
     # defaults to the decider's name and --level to "0".
     recorder = None
     if args.record:
-        solver_name = args.solver_name or (
-            "solver-v0" if args.use_solver_v0
-            else "vessel" if args.vessel_decides
-            else "port" if args.use_port_client
-            else "solver-v2" if args.use_solver_v2
-            else "random" if args.random
-            else "mock" if args.mock_url
-            else "ayoai"
-        )
+        solver_name = args.solver_name or _decider_name(args)
         prefix = f"{artifact_label}.{solver_name}.{args.level}"
         recorder = Recorder(prefix=prefix, guid=run_guid)
         logger.info(f"Recording to: {recorder.filename}")
