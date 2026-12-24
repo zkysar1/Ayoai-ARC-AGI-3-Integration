@@ -46,7 +46,7 @@ from action_budget import DEFAULT_ACTION_BUDGET
 from adapters.arc import EpisodeReport, GridCoord, run_arc_episode
 from adapters.base import EnvironmentAdapter
 from adapters.provision import provision
-from house_rules import HeldOutRefused, refuse_heldout, without_heldout
+from house_rules import HeldOutRefused, mask_heldout, refuse_heldout, without_heldout
 from structs import FrameData, GameAction, GameState
 
 # The notional-cursor delta convention, identical to SimulatedArcGrid._DEFAULT_DELTAS so the
@@ -329,7 +329,7 @@ def _main() -> int:
 
     games_resp = sess.get(f"{root}/api/games", timeout=10)
     if games_resp.status_code != 200:
-        print(f"GET /api/games failed: {games_resp.status_code} {games_resp.text[:200]}")
+        print(f"GET /api/games failed: {games_resp.status_code} {mask_heldout(games_resp.text)[:200]}")
         return 2
     games = [g["game_id"] for g in games_resp.json()]
     shown = without_heldout(games)

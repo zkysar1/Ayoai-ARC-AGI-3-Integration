@@ -37,4 +37,4 @@ if r.status_code == 200:
 elif r.status_code in (401, 403):
     print("PROBE: REACHABLE but auth REJECTED (key invalid/expired/unauthorized)")
 else:
-    print(f"PROBE: unexpected status; body[:120]={r.text[:120]!r}")
+    print("PROBE: unexpected status")

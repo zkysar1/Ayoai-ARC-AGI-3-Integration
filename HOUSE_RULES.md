@@ -38,7 +38,7 @@ anything fails instead of passing.
 | 2 | Agent code (every Python file outside `tests/`, `analysis/`, `vendor/` and `environment_files/`) names no public game id in a string, a name, an argument, an import or a definition. Docstrings, comments and `--help` text are documentation and are not scanned. |
 | 4 | Every way this repo starts a game refuses a held-out game unless the exam flag is passed. A local game is created only through `house_rules.make_game()`: no other code outside `tests/` calls `.make()`. Code that sends live game commands (`/api/cmd`) calls the refusal. |
 | 4 | Each entry point is run against a held-out game, with nothing able to reach a real game: `main.py` exits with code 5 before any network call; `offline_run.py` refuses before it builds the simulator; `make_game()` refuses before calling it; `adapters/live_arc_transport.py` refuses before it opens a scorecard, and its command line exits with code 5, including for the game it picks when `--game` is left out. |
-| 4 | A held-out id is not shown to someone who did not type it. Where `main.py` and `adapters/live_arc_transport.py` list the games, they only count the held-out ones; `make_game()` keeps those off the simulator's own list; a refusal does not repeat the id. `tests/unit/test_heldout_ids_are_not_printed.py` checks this with an invented sealed list. |
+| 4 | A held-out id is not shown to someone who did not ask for that game. Where `main.py` and `adapters/live_arc_transport.py` list the games, they only count the held-out ones, and they mask those in an error reply of the API; `make_game()` keeps them off the simulator's own list; a refusal does not repeat the id. `tests/unit/test_heldout_ids_are_not_printed.py` checks this with an invented sealed list. |
 | 4 | The sha256 of `eval/heldout.json` is pinned, so the sealed set cannot change without the test failing. |
 
 Rules 3, 5, 6 and 7 are about how runs are carried out and reported. Run
@@ -53,6 +53,9 @@ reports and review check them; this test does not.
   plays games and is not wired to the refusal, and the scans skip `vendor/`.
   Play games only through this repo's entry points: `main.py`,
   `offline_run.py` and `adapters/live_arc_transport.py`.
+- When the `arc_agi` package cannot read a game's `metadata.json`, or its entry in
+  the API's list, it logs a warning that names the game. It does so while the
+  simulator starts, before any check of this repo.
 - Code that named a game before these rules existed is listed in
   `LEGACY_GAME_NAMES` in the test, with the reason for each entry. Today that
   is the opt-in v4 exploration arm in `main.py` (off unless

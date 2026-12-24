@@ -468,7 +468,7 @@ def test_live_transport_cli_refuses_heldout_it_would_pick_by_default(
     requests_mock.get(f"{_CLOSED}/api/games", json=[{"game_id": f"{held}-0123abcd"}])
     assert live._main() == 5
     assert requests_mock.call_count == 1  # the game list, and no game command
-    assert "house rule 4" in capsys.readouterr().out
+    assert "refused: " in capsys.readouterr().out
 
 
 # ── positive controls: each checker goes red on a seeded violation ────────

@@ -40,10 +40,8 @@ def unrecorded_dev_games() -> list[str]:
     """The dev games not yet in the recorded parity set; refuses sealed games."""
     data = json.loads((ROOT / "eval" / "heldout.json").read_text())
     games = sorted(set(data["dev_games"]) - RECORDED)
-    sealed = heldout_ids()
-    overlap = sealed.intersection(games)
-    if overlap:
-        raise SystemExit(f"refused: {sorted(overlap)} are sealed held-out games")
+    if heldout_ids().intersection(games):
+        raise SystemExit("dev_games overlaps the sealed held-out set")
     return games
 
 

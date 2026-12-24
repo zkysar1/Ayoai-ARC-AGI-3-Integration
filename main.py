@@ -38,7 +38,7 @@ from ayoai_streaming_client import (
     AyoaiStreamingError,
     StreamingDecisionClient,
 )
-from house_rules import heldout_ids, heldout_refusal, without_heldout
+from house_rules import heldout_ids, heldout_refusal, mask_heldout, without_heldout
 from random_streaming_adapter import RandomStreamingAdapter
 from recorder import Recorder, get_recordings_dir
 from solver_v0.streaming_adapter import SolverV0StreamingAdapter
@@ -1355,13 +1355,10 @@ def _play(server_stop: RunServerStop) -> int:
                 full_games = [g["game_id"] for g in r.json()]
             except (ValueError, KeyError) as e:
                 logger.error(f"Failed to parse games response: {e}")
-                logger.error(
-                    f"Response content not shown, it may name held-out games (house rule 4): "
-                    f"{len(r.text)} characters, {r.headers.get('Content-Type')}"
-                )
+                logger.error(f"Response content: {mask_heldout(r.text)[:200]}")
         else:
             logger.error(
-                f"API request failed with status {r.status_code}: {r.text[:200]}"
+                f"API request failed with status {r.status_code}: {mask_heldout(r.text)[:200]}"
             )
 
     except requests.exceptions.RequestException as e:

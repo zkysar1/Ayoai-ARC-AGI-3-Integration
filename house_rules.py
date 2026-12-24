@@ -10,9 +10,10 @@ passed:
   adapters/live_arc_transport.run_live_arc_episode() calls refuse_heldout()
   before it opens a scorecard.
 
-None of this code shows a held-out id that the caller did not type: a list of games
-goes through without_heldout() before it is printed, make_game() keeps the held-out
-games off the simulator's own list, and a refusal does not repeat the id.
+None of this code shows the id of a held-out game that the caller did not ask for:
+without_heldout() takes those games out of a list before it is printed, mask_heldout()
+masks them in a reply of the API that is printed as it came, make_game() keeps them off
+the simulator's own list, and a refusal does not repeat the id.
 
 tests/test_house_rules.py checks that no other code creates a game and pins the
 seal file's hash; tests/unit/test_heldout_ids_are_not_printed.py checks the output.
@@ -21,6 +22,7 @@ seal file's hash; tests/unit/test_heldout_ids_are_not_printed.py checks the outp
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -42,6 +44,13 @@ def without_heldout(games: Iterable[str]) -> list[str]:
     """The games that may be printed or logged: all of `games` but the held-out ones."""
     sealed = heldout_ids()
     return [game for game in games if game.split("-")[0] not in sealed]
+
+
+def mask_heldout(text: str) -> str:
+    """`text`, such as a reply of the API, with every held-out id in it masked."""
+    for game in heldout_ids():
+        text = re.sub(rf"{game}(-\w+)?", "(held-out)", text, flags=re.IGNORECASE)
+    return text
 
 
 def heldout_refusal(game: str, exam: bool) -> str | None:

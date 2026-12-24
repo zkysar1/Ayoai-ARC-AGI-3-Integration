@@ -1,6 +1,6 @@
-"""No held-out id is shown to someone who did not type it (house rule 4).
+"""No held-out id is shown to someone who did not ask for that game (house rule 4).
 
-The sealed list here is a stand-in and both games are invented, so a test that fails
+The sealed list here is a stand-in and every game is invented, so a test that fails
 shows no real held-out id.
 """
 
@@ -20,29 +20,37 @@ import adapters.live_arc_transport as live
 import house_rules
 import main as main_mod
 
-SEALED, OPEN = "zz99-0123abcd", "yy88-0123abcd"
-LISTED = [{"game_id": SEALED}, {"game_id": OPEN}]  # the held-out game first: the live transport's default pick
+SEALED = ["zz99-0123abcd", "xx77-0123abcd"]
+OPEN = ["yy88-0123abcd", "aa11-0123abcd", "bb22-0123abcd"]
+# A held-out game comes first: the live transport picks the first one when it gets no --game.
+LISTED = [{"game_id": game} for game in [SEALED[0], OPEN[0], OPEN[1], SEALED[1], OPEN[2]]]
+NAMES = ", ".join(OPEN)  # in the API's order, which is not the alphabet's
+UNREADABLE = [{"id": SEALED[0], "title": "ZZ99"}, {"id": OPEN[0], "title": "YY88"}]
+UNREADABLE_MASKED = f'[{{"id": "(held-out)", "title": "(held-out)"}}, {{"id": "{OPEN[0]}", "title": "YY88"}}]'
 PROBE = Path(__file__).resolve().parents[2] / "analysis" / "liveplay_availability_probe.py"
 
 
 @pytest.fixture(autouse=True)
 def stand_in_seal(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
     seal = tmp_path_factory.mktemp("seal") / "heldout.json"
-    seal.write_text(json.dumps({"heldout": ["zz99"]}))
+    seal.write_text(json.dumps({"heldout": [game[:4] for game in SEALED]}))
     monkeypatch.setattr(house_rules, "HELDOUT_FILE", seal)
 
 
 @pytest.fixture
-def games_api(tmp_path: Path, requests_mock: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The API's list of games, for the scripts that read its address when they run."""
+def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Where the scripts that read the API's address when they run will look for it."""
     monkeypatch.chdir(tmp_path)
     for name, value in {"SCHEME": "http", "HOST": "127.0.0.1", "PORT": "9", "ARC_API_KEY": "no-key"}.items():
         monkeypatch.setenv(name, value)
-    requests_mock.get("http://127.0.0.1:9/api/games", json=LISTED)
+    return "http://127.0.0.1:9/api"
 
 
-def _names_only_the_open_game(text: str) -> bool:
-    return "yy88" in text and "zz99" not in text
+def _names_only_the_open_games(text: str) -> bool:
+    return all(game[:4] in text for game in OPEN) and not any(game[:4] in text.lower() for game in SEALED)
+
+
+# ---------- main.py ---------- #
 
 
 @pytest.mark.parametrize("exam", [[], ["--exam"]])
@@ -53,52 +61,115 @@ def test_main_leaves_the_held_out_games_out_of_its_list(
     monkeypatch.setattr(sys, "argv", ["main.py", "--random", "--game", "typo", *exam])
     assert main_mod.main() == 2
     out = capsys.readouterr().out
-    assert f"Available games: {OPEN}\n" in out  # scripts outside this repo read this line
-    assert "Held-out games not listed (house rule 4): 1\n" in out
+    assert f"| INFO | Available games: {NAMES}\n" in out  # scripts outside this repo read this line
+    assert "| INFO | Held-out games not listed (house rule 4): 2\n" in out
     logs = [log.read_text() for log in play_in_tmp_dir.rglob("*.log")]
     assert len(logs) == 2  # logs.log and the run's own copy
-    assert all(_names_only_the_open_game(text) for text in [out, *logs])
+    assert all(_names_only_the_open_games(text) for text in [out, *logs])
 
 
-def test_main_does_not_show_a_list_it_cannot_read(
-    play_in_tmp_dir: Path, requests_mock: Any, monkeypatch: pytest.MonkeyPatch, capsys: Any
+@pytest.mark.parametrize(
+    ("status", "words"), [(200, "Response content: "), (500, "API request failed with status 500: ")]
+)
+def test_main_masks_the_held_out_games_in_a_reply_that_is_no_list(
+    play_in_tmp_dir: Path, requests_mock: Any, monkeypatch: pytest.MonkeyPatch, capsys: Any, status: int, words: str
 ) -> None:
-    requests_mock.get(f"{main_mod.ROOT_URL}/api/games", json=[{"id": SEALED}])
-    monkeypatch.setattr(sys, "argv", ["main.py", "--random", "--game", OPEN])
+    requests_mock.get(f"{main_mod.ROOT_URL}/api/games", status_code=status, json=UNREADABLE)
+    monkeypatch.setattr(sys, "argv", ["main.py", "--random", "--game", OPEN[0]])
     assert main_mod.main() == 2
-    out = capsys.readouterr().out
-    assert "Failed to parse games response" in out
-    assert "(house rule 4): 25 characters" in out
-    assert "zz99" not in out
+    assert f"| ERROR | {words}{UNREADABLE_MASKED}\n" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(("flags", "code"), [(["--list"], 0), (["--game", "typo"], 2), ([], 5)])
-def test_the_live_transport_leaves_the_held_out_games_out_of_its_list(
-    games_api: None, monkeypatch: pytest.MonkeyPatch, capsys: Any, flags: list[str], code: int
+def test_main_still_plays_a_held_out_game_in_the_exam_run(
+    play_in_tmp_dir: Path, requests_mock: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Without --game it picks the first game the API lists, and refuses that one without naming it."""
+    requests_mock.get(f"{main_mod.ROOT_URL}/api/games", json=LISTED)
+    requests_mock.post(f"{main_mod.ROOT_URL}/api/scorecard/open", status_code=500)
+    monkeypatch.setattr(sys, "argv", ["main.py", "--random", "--exam", "--game", SEALED[1]])
+    assert main_mod.main() == 2
+    assert requests_mock.last_request.path == "/api/scorecard/open"  # past the check against the list
+
+
+# ---------- adapters/live_arc_transport.py ---------- #
+
+
+@pytest.mark.parametrize(
+    ("flags", "code", "last_line"),
+    [
+        (["--list"], 0, "held-out games not listed (house rule 4): 2"),
+        (["--game", "typo"], 2, "game 'typo' not in available games"),
+        ([], 5, "refused: a sealed held-out exam game (house rule 4); only the exam run may pass --exam"),
+    ],
+)
+def test_the_live_transport_leaves_the_held_out_games_out_of_its_list(
+    api: str, requests_mock: Any, monkeypatch: pytest.MonkeyPatch, capsys: Any, flags: list[str], code: int, last_line: str
+) -> None:
+    requests_mock.get(f"{api}/games", json=LISTED)
     monkeypatch.setattr(sys, "argv", ["live_arc_transport", *flags])
     assert live._main() == code
     out = capsys.readouterr().out
-    assert f"available games (1): {OPEN}\nheld-out games not listed (house rule 4): 1\n" in out
-    assert _names_only_the_open_game(out)
+    assert f"available games (3): {NAMES}\nheld-out games not listed (house rule 4): 2\n" in out
+    assert out.splitlines()[-1] == last_line
+    assert _names_only_the_open_games(out)
 
 
-def test_the_availability_probe_counts_the_games_and_names_none(games_api: None, capsys: Any) -> None:
+def test_the_live_transport_masks_the_held_out_games_in_an_error_reply(
+    api: str, requests_mock: Any, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    requests_mock.get(f"{api}/games", status_code=500, json=UNREADABLE)
+    monkeypatch.setattr(sys, "argv", ["live_arc_transport", "--list"])
+    assert live._main() == 2
+    assert f"GET /api/games failed: 500 {UNREADABLE_MASKED}\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("flags", [[], ["--game", SEALED[1]]])
+def test_the_live_transport_still_plays_a_held_out_game_in_the_exam_run(
+    api: str, requests_mock: Any, monkeypatch: pytest.MonkeyPatch, flags: list[str]
+) -> None:
+    requests_mock.get(f"{api}/games", json=LISTED)
+    requests_mock.post(f"{api}/scorecard/open", status_code=500)
+    monkeypatch.setattr(sys, "argv", ["live_arc_transport", "--exam", *flags])
+    with pytest.raises(RuntimeError, match="scorecard open failed"):  # past the check against the list
+        live._main()
+
+
+# ---------- analysis/liveplay_availability_probe.py ---------- #
+
+
+@pytest.mark.parametrize(("status", "words"), [(200, "5 games available"), (500, "unexpected status")])
+def test_the_availability_probe_names_no_game(
+    api: str, requests_mock: Any, capsys: Any, status: int, words: str
+) -> None:
+    requests_mock.get(f"{api}/games", status_code=status, json=LISTED)
     runpy.run_path(str(PROBE))
     out = capsys.readouterr().out
-    assert "2 games available" in out
-    assert "zz99" not in out and "yy88" not in out
+    assert words in out
+    assert not any(game[:4] in out for game in SEALED + OPEN)
+
+
+# ---------- the local simulator, through make_game() ---------- #
 
 
 def test_make_game_keeps_the_other_held_out_games_off_the_simulators_list() -> None:
     games = [SimpleNamespace(game_id=game["game_id"]) for game in LISTED]
     arc = SimpleNamespace(available_environments=games)
     arc.make = lambda game: [env.game_id for env in arc.available_environments]
-    assert house_rules.make_game(arc, "typo") == [OPEN]
-    assert house_rules.make_game(arc, "typo", exam=True) == [OPEN]
-    assert house_rules.make_game(arc, SEALED, exam=True) == [SEALED, OPEN]  # the exam game itself stays
+    assert house_rules.make_game(arc, "typo") == OPEN
+    assert house_rules.make_game(arc, "typo", exam=True) == OPEN
+    for game in (SEALED[1], SEALED[1][:4]):  # the exam game itself stays on it
+        assert house_rules.make_game(arc, game, exam=True) == [*OPEN[:2], SEALED[1], OPEN[2]]
     assert arc.available_environments is games  # and the list is back after each call
+
+
+def test_make_game_puts_the_list_back_when_the_simulator_fails() -> None:
+    def make(game: str) -> None:
+        raise OSError("no such file")
+
+    games = [SimpleNamespace(game_id=game["game_id"]) for game in LISTED]
+    arc = SimpleNamespace(available_environments=games, make=make)
+    with pytest.raises(OSError, match="no such file"):
+        house_rules.make_game(arc, OPEN[0])
+    assert arc.available_environments is games
 
 
 @pytest.mark.parametrize("mode", ["offline", "normal"])
@@ -118,6 +189,6 @@ def test_the_simulator_names_no_held_out_game_for_a_mistyped_one(
     )
     capsys.readouterr()
     assert house_rules.make_game(arc, "typo") is None
-    assert _names_only_the_open_game(capsys.readouterr().out)
+    assert _names_only_the_open_games(capsys.readouterr().out)
     assert arc.make("typo") is None  # asked directly, it names every game
-    assert "zz99" in capsys.readouterr().out
+    assert SEALED[0][:4] in capsys.readouterr().out
