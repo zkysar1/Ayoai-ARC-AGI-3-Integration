@@ -1,5 +1,6 @@
 """click_branch_replay: the words, the letter binding, the driver's frame, and the engine-backed replay (g-376-349)."""
 
+import logging
 import os
 import shutil
 import sys
@@ -101,7 +102,10 @@ def test_both_winning_sequences_replay_on_the_local_engine_with_every_click_plac
         pytest.skip("needs ARC_DEV_GAME and the integration repo root as the working directory")
     if not _jar_carries_the_branch():
         pytest.skip("needs java and an env-server shadow jar carrying the click branch")
-    assert cbr.cmd_replay(game) == 0
+    try:
+        assert cbr.cmd_replay(game) == 0
+    finally:
+        logging.disable(logging.NOTSET)  # make_env() switched INFO off for every test after this one
 
 
 def test_each_arm_plays_on_an_env_of_its_own(monkeypatch: pytest.MonkeyPatch) -> None:

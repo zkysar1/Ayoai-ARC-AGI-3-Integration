@@ -9,6 +9,7 @@ notes who was handed the game.
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -49,7 +50,9 @@ def run(play_in_tmp_dir: Path, requests_mock: Any, monkeypatch: pytest.MonkeyPat
     )
     monkeypatch.setitem(sys.modules, "port_streaming_client", port)
     monkeypatch.setattr(main_mod.importlib.util, "find_spec", lambda name: name)  # "arcengine is installed"
-    for name in ("AYOAI_LANE", "SOLVER_V2_THEORY_ARM", "SOLVER_V2_V4_ARM", "ARC_THEORY_WIN_TEST_SHARE"):
+    for name in (
+        "AYOAI_ENV_KEY", "AYOAI_LANE", "SOLVER_V2_THEORY_ARM", "SOLVER_V2_V4_ARM", "ARC_THEORY_WIN_TEST_SHARE"
+    ):
         monkeypatch.delenv(name, raising=False)
 
     def run_main(*options: str) -> tuple[list[str], str, Any]:
@@ -65,7 +68,10 @@ def run(play_in_tmp_dir: Path, requests_mock: Any, monkeypatch: pytest.MonkeyPat
         [(client, recorder)] = handed
         game, solver, *_ = Path(recorder.filename).name.split(".")
         assert game == GAME
-        return opened.last_request.json()["tags"], solver, client
+        [request] = opened.request_history  # one scorecard a run, and its body is the tags and nothing else
+        body = request.json()
+        assert list(body) == ["tags"]
+        return body["tags"], solver, client
 
     return run_main
 
@@ -83,6 +89,7 @@ def run(play_in_tmp_dir: Path, requests_mock: Any, monkeypatch: pytest.MonkeyPat
         (["--mock-url", MOCK], "mock", "AyoaiStreamingClient", MOCK),
         # Beside another choice, --mock-url changes neither the name nor who plays.
         (["--use-solver-v2", "--use-port-client", "--mock-url", MOCK], "vessel", "vessel", SESSION),
+        (["--use-solver-v2", "--use-port-client", "--oracle", "--mock-url", MOCK], "port", "port", SESSION),
         (["--use-solver-v2", "--mock-url", MOCK], "solver-v2", "SolverV2StreamingAdapter", None),
         (["--use-solver-v0", "--mock-url", MOCK], "solver-v0", "SolverV0StreamingAdapter", None),
         (["--random", "--mock-url", MOCK], "random", "RandomStreamingAdapter", None),
@@ -98,6 +105,16 @@ def test_the_tag_names_whoever_is_handed_the_game(
 
 
 def test_typed_tags_follow_and_a_typed_solver_name_leaves_the_tag_alone(run: Any) -> None:
-    tags, solver, _ = run("--random", "--tags", "experiment, random,v1.0", "--solver-name", "my-label")
-    assert tags == ["game_loop", "random", "experiment", "v1.0"]
+    tags, solver, _ = run("--random", "--tags", "First Try, random,v1.0, control", "--solver-name", "my-label")
+    assert tags == ["game_loop", "random", "First Try", "v1.0", "control"]
     assert solver == "my-label"
+
+
+@pytest.mark.parametrize("options", [[], ["--use-solver-v2", "--use-port-client"]])
+def test_the_log_names_the_scorecard_and_the_session_in_the_form_that_scripts_read(
+    run: Any, capsys: pytest.CaptureFixture[str], options: list[str]
+) -> None:
+    run(*options)
+    out = capsys.readouterr().out  # scripts outside this repo read both lines
+    assert "| INFO | Scorecard opened: card-1\n" in out
+    assert re.search(r"\| INFO \| Opening AyoAI session.* \(ayoServerKey=card-1, ayoEnvironmentKey=arc-agi-3\)", out)
