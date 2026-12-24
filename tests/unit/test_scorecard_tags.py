@@ -20,7 +20,7 @@ import main as main_mod
 from ayoai_client import AyoaiSessionInfo
 
 GAME = "zz99-0123abcd"  # invented: it has the shape of a game id and names no game
-# Who is asked for the moves: the AyoAI session or the mock. Nothing listens there, and nothing is sent.
+# Where a client sends its frames: the AyoAI session or the mock. Nothing listens there, and nothing is sent.
 SESSION, MOCK = "http://127.0.0.1:9/session", "http://127.0.0.1:9/mock"
 
 
@@ -71,7 +71,7 @@ def run(play_in_tmp_dir: Path, requests_mock: Any, monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.parametrize(
-    ("options", "name", "player", "asks"),
+    ("options", "name", "player", "address"),
     [
         ([], "ayoai", "AyoaiStreamingClient", SESSION),
         (["--execute-tree"], "ayoai", "ServedTreeStreamingAdapter", SESSION),
@@ -81,19 +81,20 @@ def run(play_in_tmp_dir: Path, requests_mock: Any, monkeypatch: pytest.MonkeyPat
         (["--use-solver-v0"], "solver-v0", "SolverV0StreamingAdapter", None),
         (["--random"], "random", "RandomStreamingAdapter", None),
         (["--mock-url", MOCK], "mock", "AyoaiStreamingClient", MOCK),
-        # Beside another choice, --mock-url changes nothing.
+        # Beside another choice, --mock-url changes neither the name nor who plays.
+        (["--use-solver-v2", "--use-port-client", "--mock-url", MOCK], "vessel", "vessel", SESSION),
         (["--use-solver-v2", "--mock-url", MOCK], "solver-v2", "SolverV2StreamingAdapter", None),
         (["--use-solver-v0", "--mock-url", MOCK], "solver-v0", "SolverV0StreamingAdapter", None),
         (["--random", "--mock-url", MOCK], "random", "RandomStreamingAdapter", None),
     ],
 )
 def test_the_tag_names_whoever_is_handed_the_game(
-    run: Any, options: list[str], name: str, player: str, asks: str | None
+    run: Any, options: list[str], name: str, player: str, address: str | None
 ) -> None:
     tags, solver, client = run(*options)
     assert (tags, solver) == (["game_loop", name], name)
     assert getattr(client, "decider", type(client).__name__) == player
-    assert getattr(client, "streaming_url", None) == asks
+    assert getattr(client, "streaming_url", None) == address
 
 
 def test_typed_tags_follow_and_a_typed_solver_name_leaves_the_tag_alone(run: Any) -> None:
