@@ -25,8 +25,9 @@ OPEN = ["yy88-0123abcd", "aa11-0123abcd", "bb22-0123abcd"]
 # A held-out game comes first: the live transport picks the first one when it gets no --game.
 LISTED = [{"game_id": game} for game in [SEALED[0], OPEN[0], OPEN[1], SEALED[1], OPEN[2]]]
 NAMES = ", ".join(OPEN)  # in the API's order, which is not the alphabet's
-UNREADABLE = [{"id": SEALED[0], "title": "ZZ99"}, {"id": OPEN[0], "title": "YY88"}]
-UNREADABLE_MASKED = f'[{{"id": "(held-out)", "title": "(held-out)"}}, {{"id": "{OPEN[0]}", "title": "YY88"}}]'
+# What the API sends instead of a list. The scripts show 200 characters of it, and the last id starts at the 198th.
+NO_LIST = f"no list: {SEALED[0]}, ZZ99, {OPEN[0]} ".ljust(197, ".") + SEALED[1]
+NO_LIST_SHOWN = f"no list: (held-out), (held-out), {OPEN[0]} ".ljust(200, ".")
 PROBE = Path(__file__).resolve().parents[2] / "analysis" / "liveplay_availability_probe.py"
 
 
@@ -46,8 +47,18 @@ def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     return "http://127.0.0.1:9/api"
 
 
+def _names_a_held_out_game(text: str) -> bool:
+    return any(game[:4] in text.lower() for game in SEALED)
+
+
 def _names_only_the_open_games(text: str) -> bool:
-    return all(game[:4] in text for game in OPEN) and not any(game[:4] in text.lower() for game in SEALED)
+    return all(game[:4] in text for game in OPEN) and not _names_a_held_out_game(text)
+
+
+def test_mask_heldout_finds_every_id_wherever_it_stands() -> None:
+    text = f"GET /games/{SEALED[0]}/source: port_xx77_trace, Zz99, {OPEN[0]}"
+    masked = f"GET /games/(held-out)/source: port_(held-out)_trace, (held-out), {OPEN[0]}"
+    assert house_rules.mask_heldout(text) == masked
 
 
 # ---------- main.py ---------- #
@@ -71,13 +82,15 @@ def test_main_leaves_the_held_out_games_out_of_its_list(
 @pytest.mark.parametrize(
     ("status", "words"), [(200, "Response content: "), (500, "API request failed with status 500: ")]
 )
-def test_main_masks_the_held_out_games_in_a_reply_that_is_no_list(
+def test_main_masks_the_held_out_games_in_what_it_gets_instead_of_a_list(
     play_in_tmp_dir: Path, requests_mock: Any, monkeypatch: pytest.MonkeyPatch, capsys: Any, status: int, words: str
 ) -> None:
-    requests_mock.get(f"{main_mod.ROOT_URL}/api/games", status_code=status, json=UNREADABLE)
+    requests_mock.get(f"{main_mod.ROOT_URL}/api/games", status_code=status, text=NO_LIST)
     monkeypatch.setattr(sys, "argv", ["main.py", "--random", "--game", OPEN[0]])
     assert main_mod.main() == 2
-    assert f"| ERROR | {words}{UNREADABLE_MASKED}\n" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"| ERROR | {words}{NO_LIST_SHOWN}\n" in out
+    assert not _names_a_held_out_game(out)
 
 
 def test_main_still_plays_a_held_out_game_in_the_exam_run(
@@ -116,10 +129,12 @@ def test_the_live_transport_leaves_the_held_out_games_out_of_its_list(
 def test_the_live_transport_masks_the_held_out_games_in_an_error_reply(
     api: str, requests_mock: Any, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
-    requests_mock.get(f"{api}/games", status_code=500, json=UNREADABLE)
+    requests_mock.get(f"{api}/games", status_code=500, text=NO_LIST)
     monkeypatch.setattr(sys, "argv", ["live_arc_transport", "--list"])
     assert live._main() == 2
-    assert f"GET /api/games failed: 500 {UNREADABLE_MASKED}\n" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"GET /api/games failed: 500 {NO_LIST_SHOWN}\n" in out
+    assert not _names_a_held_out_game(out)
 
 
 @pytest.mark.parametrize("flags", [[], ["--game", SEALED[1]]])

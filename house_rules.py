@@ -11,9 +11,9 @@ passed:
   before it opens a scorecard.
 
 None of this code shows the id of a held-out game that the caller did not ask for:
-without_heldout() takes those games out of a list before it is printed, mask_heldout()
-masks them where the API answers with something else and the text of that is printed,
-make_game() keeps them off the simulator's own list, and a refusal does not repeat the id.
+without_heldout() takes those games out of the API's list before it is printed,
+mask_heldout() masks them in what the API sends instead of that list, make_game() keeps
+them off the simulator's own list, and a refusal does not repeat the id.
 
 tests/test_house_rules.py checks that no other code creates a game and pins the
 seal file's hash; tests/unit/test_heldout_ids_are_not_printed.py checks the output.
@@ -47,7 +47,7 @@ def without_heldout(games: Iterable[str]) -> list[str]:
 
 
 def mask_heldout(text: str) -> str:
-    """`text` with every held-out id in it masked, for an answer of the API that is shown as text."""
+    """`text` with every held-out id in it masked, in capitals or inside a longer word too."""
     for game in heldout_ids():
         text = re.sub(rf"{game}(-\w+)?", "(held-out)", text, flags=re.IGNORECASE)
     return text
