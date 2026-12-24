@@ -58,7 +58,7 @@ These options decide who picks the moves. The solvers on this machine are baseli
 | `--random` | a uniform-random picker, on this machine | `random` | no |
 | `--mock-url <url>` | whatever answers at that URL, such as the mock server in `tests/fixtures/` | `mock` | no |
 
-The scorecard is tagged `game_loop` and with that name. The recording's file name has it as `<solver>`, unless `--solver-name` puts another one there. Until 24 December 2026 every scorecard was tagged `random_picker` instead, whoever picked the moves.
+The scorecard is tagged `game_loop` and with that name. The recording's file name has it as `<solver>`, unless `--solver-name` puts another one there. The name shows these options alone. With an environment switch such as `SOLVER_V2_THEORY_ARM` on, something else picks moves too (here the theory arm, `design/theory-step.md`), so add a tag that says so. Before [pull request 59](https://github.com/zkysar1/Ayoai-ARC-AGI-3-Integration/pull/59), `main.py` tagged every scorecard `random_picker` instead, whoever picked the moves.
 
 All of them play through the ARC-AGI-3 API and need the setup above. A session also needs an AyoAI key in `AYOAI_API_KEY`.
 

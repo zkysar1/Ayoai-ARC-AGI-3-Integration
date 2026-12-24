@@ -692,8 +692,8 @@ def _play(server_stop: RunServerStop) -> int:
         type=str,
         help=(
             "Comma-separated list of tags for the scorecard (e.g., 'experiment,v1.0'). "
-            "They follow the two it always has: game_loop and the name of whoever picks "
-            "the moves (README.md, Playing through the API)"
+            "They follow the two it always has: game_loop and the decider's own name "
+            "(README.md, Playing through the API)"
         ),
         default=None,
     )
@@ -1395,7 +1395,7 @@ def _play(server_stop: RunServerStop) -> int:
 
     logger.info(f"Selected game: {args.game}")
 
-    # Prepare tags for scorecard. The second says who picks the moves, whatever --solver-name says.
+    # Prepare tags for scorecard. The second is the decider's own name, whatever --solver-name says.
     tags = ["game_loop", _decider_name(args)]
     if args.tags:
         user_tags = [tag.strip() for tag in args.tags.split(",")]
