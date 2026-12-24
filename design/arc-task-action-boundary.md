@@ -423,7 +423,7 @@ If the server ever needs per-tick data for IAUS spatial memory accumulation:
 **Files to create (client)**:
 
 - `tests/test_greedy_policy_cross_language.py`:
-  - Load the same fixture file. **Fixture sharing (the two repos are SEPARATE checkouts -- do not assume a shared filesystem path)**: the canonical fixture lives in the server repo at `src/test/resources/arc-action-translator-fixture.json`. The client test resolves it via env var `ARC_FIXTURE_PATH` (set in CI to the server checkout) with a committed fallback COPY at `tests/fixtures/arc-action-translator-fixture.json`. Add a tiny `tests/test_fixture_in_sync.py` that byte-compares the two when both are present, so the copy cannot silently drift from the server's canonical version.
+  - Load the same fixture file. **Fixture sharing (the two repos are SEPARATE checkouts -- do not assume a shared filesystem path)**: the canonical fixture lives in the server repo at `src/test/resources/arc-action-translator-fixture.json`. The client test resolves it via env var `ARC_FIXTURE_PATH` (set by hand to the copy in the server checkout) with a committed fallback COPY at `tests/fixtures/arc-action-translator-fixture.json`. Add a tiny `tests/test_fixture_in_sync.py` that byte-compares the two when both are present, so the copy cannot silently drift from the server's canonical version.
   - Implement a minimal Python `greedy_decide(objective, curR, curC, goalR, goalC) -> str` matching `ArcActionTranslator.decide()` logic (~20 lines).
   - Assert identical outputs.
   - Assert `episode.normalize_objective()` matches for every normalization case.

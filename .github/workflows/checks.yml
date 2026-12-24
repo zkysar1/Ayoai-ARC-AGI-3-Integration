@@ -26,9 +26,9 @@ jobs:
         include:
           - install: plain install
             sync: uv sync --locked
-          # The tests that need arcengine are skipped without this extra.
+          # The tests that need this extra skip themselves when it can't be imported, so the install tries that.
           - install: offline extra
-            sync: uv sync --locked --extra offline
+            sync: uv sync --locked --extra offline && uv run python -c "import arc_agi, arcengine"
     steps:
       - uses: actions/checkout@v6
 
@@ -42,6 +42,14 @@ jobs:
       - name: Install the dependencies
         id: sync
         run: ${{ matrix.sync }}
+
+      # Anyone can read this log, and a failed test prints what it compared (HOUSE_RULES.md, rule 4).
+      - name: Hide the held-out ids in this log
+        run: |
+          uv run python -c "
+          from house_rules import heldout_ids
+          for game in heldout_ids():
+              print(f'::add-mask::{game}\n::add-mask::{game.upper()}')"
 
       # Types and lint run even when the tests fail, so that one run shows all there is to fix.
       - name: Tests

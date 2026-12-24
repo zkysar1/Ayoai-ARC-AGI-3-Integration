@@ -14,8 +14,8 @@ halves of that commit fail in OPPOSITE ways, and only one of them needs a pin:
   That is the exact invisible-failure state g-315-514 existed to end.
 
 The ``Checks`` workflow (``.github/workflows/checks.yml``) runs that default command
-on every pull request and would show the same clean green. So what catches the
-revert has to live inside the suite: this pin, and the guard in the repo-root
+on every pull request, and on its own it would show the same clean green. What
+turns it red on such a revert is this pin and the guard in the repo-root
 ``conftest.py`` (see below).
 
 WHAT IS PINNED, AND HOW THE SET STAYS CURRENT (g-315-520)
