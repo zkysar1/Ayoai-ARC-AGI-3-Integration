@@ -48,8 +48,9 @@ jobs:
         run: |
           uv run python -c "
           from house_rules import heldout_ids
-          for game in heldout_ids():
-              print(f'::add-mask::{game}\n::add-mask::{game.upper()}')"
+          for word in [*heldout_ids(), 'a-control-word']:
+              print(f'::add-mask::{word}\n::add-mask::{word.upper()}')
+          print('Hidden from here on, like every held-out id: a-control-word')"
 
       # Types and lint run even when the tests fail, so that one run shows all there is to fix.
       - name: Tests

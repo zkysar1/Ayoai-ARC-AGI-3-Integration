@@ -56,6 +56,9 @@ reports and review check them; this test does not.
 - When the `arc_agi` package cannot read a game's `metadata.json`, or its entry in
   the API's list, it logs a warning that names the game. It does so while the
   simulator starts, before `make_game()` can hide it.
+- A failed test can print a held-out id on the machine that runs it. GitHub's log
+  of the `Checks` workflow hides whole ids only: where pytest shortens a long
+  comparison, a piece of one can remain.
 - Code that named a game before these rules existed is listed in
   `LEGACY_GAME_NAMES` in the test, with the reason for each entry. Today that
   is the opt-in v4 exploration arm in `main.py` (off unless
