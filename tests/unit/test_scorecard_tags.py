@@ -4,8 +4,7 @@ main.py used to tag every scorecard random_picker, a game that AyoAI played incl
 
 main() runs for real here up to the first move. Stand-ins take the place of the ARC API, the
 AyoAI session, the port client (it needs the offline extra) and the play itself, which only
-notes who was handed the game. The last test uses the same stand-ins for two log lines that
-scripts outside this repo read.
+notes who was handed the game.
 """
 
 from __future__ import annotations
@@ -69,7 +68,7 @@ def run(play_in_tmp_dir: Path, requests_mock: Any, monkeypatch: pytest.MonkeyPat
         [(client, recorder)] = handed
         game, solver, *_ = Path(recorder.filename).name.split(".")
         assert game == GAME
-        [request] = opened.request_history  # one scorecard a run, opened with its tags and nothing else
+        [request] = opened.request_history  # one scorecard a run, and its body is the tags and nothing else
         body = request.json()
         assert list(body) == ["tags"]
         return body["tags"], solver, client
@@ -116,6 +115,6 @@ def test_the_log_names_the_scorecard_and_the_session_in_the_form_that_scripts_re
     run: Any, capsys: pytest.CaptureFixture[str], options: list[str]
 ) -> None:
     run(*options)
-    out = capsys.readouterr().out
+    out = capsys.readouterr().out  # scripts outside this repo read both lines
     assert "| INFO | Scorecard opened: card-1\n" in out
     assert re.search(r"\| INFO \| Opening AyoAI session.* \(ayoServerKey=card-1, ayoEnvironmentKey=arc-agi-3\)", out)
