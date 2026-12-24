@@ -28,8 +28,9 @@ uv run mypy .
 uv run ruff check .
 ```
 
-All three must pass before declaring any change ready. This repo has no CI workflow, so
-these commands run only when you run them.
+All three must pass before declaring any change ready. The `Checks` workflow
+(`.github/workflows/checks.yml`) runs them again on every pull request and on `main`, on a plain
+install and with the `offline` extra.
 
 ## Setup
 

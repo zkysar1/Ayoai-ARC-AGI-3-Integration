@@ -13,9 +13,10 @@ halves of that commit fail in OPPOSITE ways, and only one of them needs a pin:
   1146, every analysis test disappears, and the suite still reports a clean green.
   That is the exact invisible-failure state g-315-514 existed to end.
 
-There is no CI workflow in this repo (no ``.github/workflows``), so nothing would
-catch the revert at push time either. The pin has to live inside the suite to run
-at all.
+The ``Checks`` workflow (``.github/workflows/checks.yml``) runs that default command
+on every pull request, and on its own it would show the same clean green. What
+turns it red on such a revert is this pin and the guard in the repo-root
+``conftest.py`` (see below).
 
 WHAT IS PINNED, AND HOW THE SET STAYS CURRENT (g-315-520)
 ---------------------------------------------------------
@@ -55,8 +56,8 @@ TWO LIMITS. The first is now CLOSED; the second remains deliberate:
   ``tests/``, so a revert dropping ``tests`` from testpaths stops the pin from
   being COLLECTED at all -- it cannot fail a run it is not part of. The node-id
   floor has the same blind spot. Both still fire under an explicit
-  ``pytest tests/test_default_collection_pin.py``, which is how a no-CI repo is
-  usually checked, so including it is worth more than excluding it.
+  ``pytest tests/test_default_collection_pin.py``, which is how one file is
+  usually checked by hand, so including it is worth more than excluding it.
 
   CLOSED 2026-07-31 (g-315-521) by a guard OUTSIDE every tree it guards: the
   repo-root ``conftest.py``. conftest loading is driven by rootdir, not by
@@ -572,9 +573,9 @@ def test_guard_does_not_fire_on_non_default_invocations() -> None:
     pins that the guard FIRES -- the tree-lost exit and the vacuity exit, both
     triggered for real. Nothing pinned that it does NOT fire. A guard that aborts
     runs it has no business aborting is not a stricter guard, it is a broken one:
-    it would abort every ``pytest tests/test_x.py`` in a repo whose usual check IS
-    an explicit-path invocation (this repo has no CI), and the fix people reach for
-    when a guard cries wolf is deleting the guard.
+    it would abort every ``pytest tests/test_x.py``, the usual check while a change
+    is being written, and the fix people reach for when a guard cries wolf is
+    deleting the guard.
 
     Both shapes were hand-measured in the root conftest's docstring when it was
     written, and a hand measurement is not a regression guard -- invert the
@@ -619,8 +620,8 @@ def test_guard_does_not_fire_on_non_default_invocations() -> None:
         "the root guard FIRED on an explicit-path invocation. It governs DEFAULT "
         "runs only -- when a path argument is given, pytest sets args_source=ARGS "
         "and pytest_configure returns early. Firing here makes every "
-        f"`pytest {pin_path}` abort, which in a repo with no CI is the primary way "
-        "the suite is run at all.\n"
+        f"`pytest {pin_path}` abort, the usual way to run one file while a change "
+        "is being written.\n"
         f"rc={with_path.returncode}\nstderr tail:\n{with_path.stderr[-1500:]}"
     )
     assert with_path.returncode == 0, _collect_failure_message(with_path)

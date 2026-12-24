@@ -74,7 +74,7 @@ Measured on cc-03 (2026-09-24): ls20, 401 actions in 0.63 s = 640 FPS through th
 
 ## Development
 
-Run all three from the repo root before you call a change ready. There is no CI, so nothing else runs them:
+Run all three from the repo root before you call a change ready. GitHub runs them again on every pull request and on `main`, on a plain install and with the `offline` extra (`.github/workflows/checks.yml`):
 
 ```bash
 uv run python -m pytest
