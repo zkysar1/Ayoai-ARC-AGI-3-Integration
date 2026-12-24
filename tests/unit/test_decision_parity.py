@@ -25,6 +25,8 @@ pytest.importorskip("arcengine")
 import decision_parity as dp  # noqa: E402
 from arcengine import FrameData, GameAction  # noqa: E402
 
+import house_rules  # noqa: E402
+
 
 def key(name: str, **xy: int) -> dict[str, Any]:
     return {"name": name, **xy}
@@ -206,3 +208,12 @@ def test_live_does_not_blame_the_arm_when_the_oracle_runs_out(tmp_path: Path) ->
     row = dp.compare_live(live, record)
     assert (row["first_divergence"], row["oracle_action"], row["first_theory_arm_change"]) == (1, None, 1)
     assert row["divergence_is_theory_arm_change"] is False
+
+
+def test_record_says_which_of_the_typed_games_is_refused(tmp_path: Path, monkeypatch: Any) -> None:
+    seal = tmp_path / "heldout.json"
+    seal.write_text(json.dumps({"heldout": ["zz99"]}))
+    monkeypatch.setattr(house_rules, "HELDOUT_FILE", seal)
+    monkeypatch.setattr(sys, "argv", ["decision_parity.py", "record", "--games", "yy88", "zz99"])
+    with pytest.raises(SystemExit, match="^zz99: refused: "):
+        dp.main()

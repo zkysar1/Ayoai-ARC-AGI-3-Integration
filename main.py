@@ -38,7 +38,7 @@ from ayoai_streaming_client import (
     AyoaiStreamingError,
     StreamingDecisionClient,
 )
-from house_rules import heldout_ids, heldout_refusal
+from house_rules import heldout_ids, heldout_refusal, mask_heldout, without_heldout
 from random_streaming_adapter import RandomStreamingAdapter
 from recorder import Recorder, get_recordings_dir
 from solver_v0.streaming_adapter import SolverV0StreamingAdapter
@@ -637,7 +637,7 @@ def _attach_run_log(label: str, guid: str, like: logging.Handler) -> str:
     handler = logging.FileHandler(path, mode="a")
     handler.setLevel(like.level)
     handler.setFormatter(like.formatter)
-    # A bad --game makes the harness list every game id, held-out ones included, and
+    # A bad --game makes the harness list every game id but the held-out ones, and
     # its wording is not ours to rely on. logs.log keeps that line (the exam wrapper
     # scrubs it there); the copy drops any line that carries five or more game ids.
     handler.addFilter(lambda record: len(GAME_ID_SHAPE.findall(record.getMessage())) < 5)
@@ -1355,10 +1355,10 @@ def _play(server_stop: RunServerStop) -> int:
                 full_games = [g["game_id"] for g in r.json()]
             except (ValueError, KeyError) as e:
                 logger.error(f"Failed to parse games response: {e}")
-                logger.error(f"Response content: {r.text[:200]}")
+                logger.error(f"Response content: {mask_heldout(r.text)[:200]}")
         else:
             logger.error(
-                f"API request failed with status {r.status_code}: {r.text[:200]}"
+                f"API request failed with status {r.status_code}: {mask_heldout(r.text)[:200]}"
             )
 
     except requests.exceptions.RequestException as e:
@@ -1370,7 +1370,9 @@ def _play(server_stop: RunServerStop) -> int:
         logger.error(
             f"The specified game '{args.game}' does not exist or is not available with your API key."
         )
-        logger.info(f"Available games: {', '.join(full_games)}")
+        shown = without_heldout(full_games)
+        logger.info(f"Available games: {', '.join(shown)}")
+        logger.info(f"Held-out games not listed (house rule 4): {len(full_games) - len(shown)}")
         return EXIT_ARC_UPSTREAM
 
     logger.info(f"Selected game: {args.game}")

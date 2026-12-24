@@ -31,6 +31,7 @@ import pytest
 
 arcengine = pytest.importorskip("arcengine")
 
+import house_rules  # noqa: E402
 import port_streaming_client  # noqa: E402
 from adapters.arc_theory import THEORY_ARMS, NoCallWriter, make_theory_arm  # noqa: E402
 from analysis import theory_replay_offline as rp  # noqa: E402
@@ -411,12 +412,14 @@ def test_a_state_the_game_enum_lacks_is_an_error_not_a_guess() -> None:
     assert rp.to_frame("toy", {**line, "state": "WIN"}).state is GameState.WIN
 
 
-def test_a_sealed_game_is_refused_without_its_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(rp, "heldout_refusal", lambda game, exam: f"refused: {game} is sealed")
+def test_a_sealed_game_is_refused_without_its_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    seal = tmp_path / "heldout.json"
+    seal.write_text(json.dumps({"heldout": ["x7heldx"]}))
+    monkeypatch.setattr(house_rules, "HELDOUT_FILE", seal)
     job = {"index": 0, "game": "x7heldx", "recordings": "none", "runs": "none", "rescore": False, "shift": False}
     with pytest.raises(SystemExit) as stop:
         rp.run_game(job)
-    assert "sealed" in str(stop.value)
+    assert str(stop.value).startswith("a game under --runs: refused: ")
     assert "x7heldx" not in str(stop.value)
 
 

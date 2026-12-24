@@ -342,7 +342,7 @@ def main() -> None:
         for game in games:
             refusal = heldout_refusal(game, exam=False)
             if refusal:
-                raise SystemExit(refusal)
+                raise SystemExit(f"{game}: {refusal}")
         import arc_agi
         from arc_agi import OperationMode
 

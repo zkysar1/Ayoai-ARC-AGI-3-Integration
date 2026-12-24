@@ -34,7 +34,7 @@ these commands run only when you run them.
 ## Setup
 
 - Python 3.12 (`.python-version`), [uv](https://docs.astral.sh/uv/getting-started/installation/); `uv sync` installs dependencies.
-- ARC-AGI-3 API key: set `ARC_API_KEY` in `.env` or the environment. Run with `uv run main.py --game <game_id>`; pass only an id you were given, because an invalid `--game` makes the harness print EVERY game id, held-out ones included.
+- ARC-AGI-3 API key: set `ARC_API_KEY` in `.env` or the environment. Run with `uv run main.py --game <game_id>`, a full id (`README.md`, Quickstart). An unknown id prints the ids the API knows, without the held-out ones.
 - `main.py` plays against `http://localhost:8001` unless `SCHEME`, `HOST` and `PORT` name the ARC API (see `README.md`, Setup). By default AyoAI picks the moves, in a live session; `README.md` lists the options that change who does.
 
 ## Constraints

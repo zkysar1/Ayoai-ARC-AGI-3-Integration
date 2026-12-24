@@ -10,13 +10,20 @@ passed:
   adapters/live_arc_transport.run_live_arc_episode() calls refuse_heldout()
   before it opens a scorecard.
 
+None of this code shows the id of a held-out game that the caller did not ask for:
+without_heldout() takes those games out of the API's list before it is printed,
+mask_heldout() masks them in what the API sends instead of that list, make_game() keeps
+them off the simulator's own list, and a refusal does not repeat the id.
+
 tests/test_house_rules.py checks that no other code creates a game and pins the
-seal file's hash.
+seal file's hash; tests/unit/test_heldout_ids_are_not_printed.py checks the output.
 """
 
 from __future__ import annotations
 
 import json
+import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -33,16 +40,31 @@ def heldout_ids() -> set[str]:
     return set(data["heldout"])
 
 
+def without_heldout(games: Iterable[str]) -> list[str]:
+    """The games that may be printed or logged: all of `games` but the held-out ones."""
+    sealed = heldout_ids()
+    return [game for game in games if game.split("-")[0] not in sealed]
+
+
+def mask_heldout(text: str) -> str:
+    """`text` with every held-out id in it masked, in capitals or inside a longer word too."""
+    for game in heldout_ids():
+        text = re.sub(rf"{game}(-\w+)?", "(held-out)", text, flags=re.IGNORECASE)
+    return text
+
+
 def heldout_refusal(game: str, exam: bool) -> str | None:
     """Why `game` may not be played, or None when it may.
 
     A held-out game is refused unless `exam` is true. Matching is on the short
     id, so a bare short id and a full '<short>-<suffix>' id are treated alike.
+    The text leaves the id out: a caller may have taken it from a list, so whoever
+    reads the refusal may never have typed it.
     """
     if exam or game.split("-")[0] not in heldout_ids():
         return None
     return (
-        f"refused: {game} is a sealed held-out exam game (house rule 4); "
+        "refused: a sealed held-out exam game (house rule 4); "
         "only the exam run may pass --exam"
     )
 
@@ -60,4 +82,12 @@ def make_game(arc: Any, game: str, exam: bool = False) -> Any:
     The only call to arc.make() in this repo outside tests/.
     """
     refuse_heldout(game, exam)
-    return arc.make(game)
+    # Asked for a game it does not have, the simulator logs every game it has. So the
+    # held-out ones, all but `game` itself, are off its list while it looks.
+    listed = arc.available_environments
+    hidden = heldout_ids() - {game.split("-")[0]}
+    arc.available_environments = [env for env in listed if env.game_id.split("-")[0] not in hidden]
+    try:
+        return arc.make(game)
+    finally:
+        arc.available_environments = listed

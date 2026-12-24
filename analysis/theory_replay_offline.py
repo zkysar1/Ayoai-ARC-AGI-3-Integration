@@ -592,7 +592,7 @@ def run_game(job: Mapping[str, Any]) -> dict[str, Any]:
     recordings, runs = Path(job["recordings"]), Path(job["runs"])
     refusal = heldout_refusal(game, False)
     if refusal is not None:
-        raise SystemExit(refusal.replace(game, "a game under --runs"))  # counts only: no id is printed
+        raise SystemExit(f"a game under --runs: {refusal}")  # counts only: no id is printed
     z1 = read_recording(recording_for(recordings, "Z1", game), game, with_frames=True)
     rebuilt = replay(game, z1)
     first = None if rebuilt.first_attempt_step is None else rebuilt.steps[rebuilt.first_attempt_step].log_size
