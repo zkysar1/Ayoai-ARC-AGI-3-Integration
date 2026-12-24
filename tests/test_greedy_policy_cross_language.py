@@ -10,8 +10,8 @@ separate repos.
 
 Fixture sharing: the canonical copy lives in the server checkout at
 src/test/resources/arc-action-translator-fixture.json. This test resolves it via
-the ARC_FIXTURE_PATH env var (set by hand to the server copy: this repo has no
-CI) with a committed byte-identical fallback at
+the ARC_FIXTURE_PATH env var (set by hand to the server copy; the Checks workflow
+doesn't set it) with a committed byte-identical fallback at
 tests/fixtures/arc-action-translator-fixture.json.
 test_fixture_in_sync.py guards the two against drift.
 
